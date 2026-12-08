@@ -121,9 +121,36 @@
       const amt = opts.money(rec.amount, rec.currency);
       if (amt) parts.push(amt);
     }
-    if (rec.sport && /pending|active|open/i.test(String(rec.status || ''))) parts.push('offen');
+    // Mit opts.payoutSeparate steht „offen“ in der Auszahlung („→ ~$X offen“), nicht hier
+    if (!opts.payoutSeparate && isOpenSportBet(rec)) parts.push('offen');
     if (rec.hidden) parts.push('versteckt');
     return parts.join(' · ');
+  }
+
+  function isOpenSportBet(rec) {
+    return !!rec?.sport && /pending|active|open/i.test(String(rec.status || ''));
+  }
+
+  /**
+   * Auszahlung für den Chip: { text, kind } mit kind 'win' (grün), 'zero' (gedämpft), 'open' (Sport offen).
+   * opts.money(amount, currency) → „$80.00“. null, wenn nichts bekannt ist (z. B. versteckte Wette ohne Beträge).
+   */
+  function formatBetPayout(rec, opts = {}) {
+    if (!rec || !rec.lookupOk) return null;
+    const money = typeof opts.money === 'function' ? opts.money : (a) => String(a);
+    const amount = rec.amount != null ? Number(rec.amount) : null;
+    const multi = Number(rec.multiplier) || 0;
+    if (isOpenSportBet(rec)) {
+      if (amount > 0 && multi > 0) return { text: `→ ~${money(amount * multi, rec.currency)} offen`, kind: 'open' };
+      return { text: 'offen', kind: 'open' };
+    }
+    let payout = rec.payout != null && rec.payout !== '' ? Number(rec.payout) : null;
+    if (payout == null || !Number.isFinite(payout)) {
+      if (rec.sport || amount == null || !Number.isFinite(amount)) return null;
+      payout = amount * multi;
+    }
+    if (payout > 0) return { text: `→ ${money(payout, rec.currency)}`, kind: 'win' };
+    return { text: '→ $0', kind: 'zero' };
   }
 
   // „casino:5001.1234.5678“, „house:…“, „sport:707964196“ und geteilte Links „…?iid=sport%3A707964196&modal=bet“
@@ -160,24 +187,60 @@
    * opts.site ('com'|'eu'), opts.esc, opts.textFor(key) → Kurzinfo oder ''.
    * Rückgabe { html, count }.
    */
+  /** Auszahlungs-Teil des Chips (leer, solange nichts bekannt ist). */
+  function betPayHtml(pay, esc) {
+    if (!pay || !pay.text) return '';
+    return `<span class="chat-bet-pay is-${esc(pay.kind || 'win')}">${esc(pay.text)}</span>`;
+  }
+
+  /**
+   * opts.payoutFor(key) → { text, kind } | null: Auszahlung hinten im Chip.
+   * opts.collapse: nur die erste Wette als Chip im Text, dahinter „+N ▾“; die übrigen kommen in
+   * result.extras (fertige Chips) und werden beim Aufklappen unter der Zeile gezeigt.
+   */
   function decorateBetIdsHtml(html, opts = {}) {
     const esc = typeof opts.esc === 'function' ? opts.esc : (s) => String(s);
     const textFor = typeof opts.textFor === 'function' ? opts.textFor : () => '';
+    const payoutFor = typeof opts.payoutFor === 'function' ? opts.payoutFor : null;
+    const MORE = '\u0000BETMORE\u0000';
     let count = 0;
-    const out = String(html || '').replace(BET_TOKEN_HTML_RE, (token) => {
+    let firstKey = '';
+    const extras = [];
+    const extraKeys = new Set();
+    const chip = (token, copy, key, extraCls) => {
+      const text = textFor(key) || '';
+      // Solange nichts geladen ist: Original-Text wie bisher (ohne &amp;-Doppel-Escape)
+      const rawText = token.replace(/&amp;/g, '&');
+      const tag = betChipTag(key);
+      const cls = ['chat-bet-chip', text ? 'resolved' : '', tag === 'SPORT' ? 'is-sport' : '', extraCls || ''].filter(Boolean).join(' ');
+      const pay = payoutFor && text ? betPayHtml(payoutFor(key), esc) : '';
+      return `<span class="${cls}" data-bet-key="${esc(key)}" data-bet-copy="${esc(copy)}" data-bet-raw="${esc(rawText)}" title="${esc(copy)} — Klick = kopieren · Doppelklick = Bet-Lookup"><span class="chat-bet-tag">${tag}</span><span class="chat-bet-text">${text ? esc(text) : token}</span>${pay}</span>`;
+    };
+    let out = String(html || '').replace(BET_TOKEN_HTML_RE, (token) => {
       const copy = betCopyId(token);
       if (!copy) return token;
       const key = betRegistryKey(copy, opts.site);
       if (!key) return token;
       count += 1;
-      const text = textFor(key) || '';
-      // Solange nichts geladen ist: Original-Text wie bisher (ohne &amp;-Doppel-Escape)
-      const rawText = token.replace(/&amp;/g, '&');
-      const tag = betChipTag(key);
-      const cls = ['chat-bet-chip', text ? 'resolved' : '', tag === 'SPORT' ? 'is-sport' : ''].filter(Boolean).join(' ');
-      return `<span class="${cls}" data-bet-key="${esc(key)}" data-bet-copy="${esc(copy)}" data-bet-raw="${esc(rawText)}" title="${esc(copy)} — Klick = kopieren · Doppelklick = Bet-Lookup"><span class="chat-bet-tag">${tag}</span><span class="chat-bet-text">${text ? esc(text) : token}</span></span>`;
+      if (!opts.collapse) return chip(token, copy, key);
+      if (!firstKey) {
+        firstKey = key;
+        return chip(token, copy, key) + MORE;
+      }
+      if (key === firstKey) return chip(token, copy, key);
+      if (!extraKeys.has(key)) {
+        extraKeys.add(key);
+        extras.push(chip(token, copy, key, 'is-extra'));
+      }
+      return '';
     });
-    return { html: out, count };
+    if (opts.collapse) {
+      const btn = extras.length
+        ? `<button type="button" class="chat-bet-more" aria-expanded="false" title="${extras.length} weitere Wette${extras.length === 1 ? '' : 'n'} in dieser Nachricht">+${extras.length} ▾</button>`
+        : '';
+      out = out.replace(MORE, btn);
+    }
+    return { html: out, count, extras };
   }
 
   window.BetIdParse = {
@@ -187,6 +250,8 @@
     isPlausibleBetId,
     betRegistryKey,
     formatBetInline,
+    formatBetPayout,
+    isOpenSportBet,
     prettyGameName,
     betChipTag,
     betCopyId,

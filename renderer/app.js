@@ -3747,23 +3747,80 @@ function betInlineMoney(amount, currency) {
   return fmtCryptoShort(amount, currency);
 }
 
+/** Text im Chip ohne Auszahlung (die steht als eigener, farbiger Teil dahinter). */
 function betInlineText(rec) {
   if (!rec || !window.BetIdParse?.formatBetInline) return '';
   return window.BetIdParse.formatBetInline(rec, {
     fmtMulti: (n) => fmtMulti(n).replace(/\.00$/, ''),
-    money: betInlineMoney
+    money: betInlineMoney,
+    payoutSeparate: true
   });
+}
+
+/** Auszahlung in USD wie beim Einsatz: { text: '→ $80.00', kind: 'win' | 'zero' | 'open' } oder null. */
+function betPayout(rec) {
+  if (!rec || !window.BetIdParse?.formatBetPayout) return null;
+  return window.BetIdParse.formatBetPayout(rec, { money: betInlineMoney });
+}
+
+function betPayoutFor(key) {
+  return betPayout(state.betByKey[key]);
 }
 
 function betInfoFor(m) {
   if (!m?.betId || !window.BetIdParse?.betRegistryKey) return null;
   const key = window.BetIdParse.betRegistryKey(m.betId, m.chatSource === 'eu' ? 'eu' : 'com');
   if (!key) return null;
-  return { key, text: betInlineText(state.betByKey[key]) };
+  const rec = state.betByKey[key];
+  const pay = betPayout(rec);
+  return { key, text: [betInlineText(rec), pay?.text].filter(Boolean).join(' ') };
 }
 
 function betInfoText(key) {
   return betInlineText(state.betByKey[key]);
+}
+
+/** Auszahlungs-Teil im Chip setzen oder entfernen. */
+function patchChipPayout(chip) {
+  const pay = chip.classList.contains('resolved') ? betPayoutFor(chip.dataset.betKey) : null;
+  let el = chip.querySelector('.chat-bet-pay');
+  if (!pay) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('span');
+    chip.appendChild(el);
+  }
+  const cls = `chat-bet-pay is-${pay.kind}`;
+  if (el.className !== cls) el.className = cls;
+  if (el.textContent !== pay.text) el.textContent = pay.text;
+}
+
+/** Weitere Wetten einer Nachricht: erst beim Aufklappen nachschlagen (einmal pro Wette). */
+const betLookupRequested = new Set();
+function requestBetLookup(chip, username) {
+  const key = chip?.dataset?.betKey;
+  const betId = chip?.dataset?.betCopy;
+  if (!key || !betId || state.betByKey[key] || betLookupRequested.has(key) || !modHub?.trackBet) return;
+  betLookupRequested.add(key);
+  modHub
+    .trackBet({ betId, username: username || '', site: key.startsWith('eu|') ? 'eu' : 'com' })
+    .then((res) => {
+      if (res?.record) upsertBetRecord(res.record);
+      else if (!res?.ok && !res?.pending) betLookupRequested.delete(key);
+    })
+    .catch(() => betLookupRequested.delete(key));
+}
+
+function toggleBetExtras(btn) {
+  const line = btn.closest('.chat-line, .akte-chat-line');
+  const box = line?.querySelector('.chat-bet-extras');
+  if (!box) return;
+  const open = box.classList.toggle('hidden') === false;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btn.textContent = btn.textContent.replace(/[▾▴]/, open ? '▴' : '▾');
+  if (open) box.querySelectorAll('.chat-bet-chip').forEach((c) => requestBetLookup(c, box.dataset.betUser));
 }
 
 /** Bereits gerenderte Chat-Zeilen nachziehen (Lookup kommt erst nach der Nachricht). */
@@ -3780,6 +3837,7 @@ function patchChatBetInfo(key) {
     const target = chatBetChipTextEl(el);
     if (target.textContent !== text) target.textContent = text;
     el.classList.toggle('resolved', !!info);
+    patchChipPayout(el);
   });
 }
 
@@ -3791,6 +3849,12 @@ function chatBetChipTextEl(chip) {
 /** Klick auf den Wett-Chip im Chat kopiert die echte ID (casino:… / sport:…). */
 function wireChatBetChips() {
   document.addEventListener('click', (e) => {
+    const more = e.target.closest?.('.chat-bet-more');
+    if (more) {
+      e.stopPropagation();
+      toggleBetExtras(more);
+      return;
+    }
     const chip = e.target.closest?.('.chat-bet-chip');
     if (!chip) return;
     e.stopPropagation();
@@ -5020,6 +5084,22 @@ function renderAkteVerlauf() {
     <div class="akte-stake-hist">${stakeHtml}</div>`;
 }
 
+function akteMessageHtml(l) {
+  const html = esc(l.message || '');
+  if (!l.betId || !window.BetIdParse?.decorateBetIdsHtml) return html;
+  const dec = window.BetIdParse.decorateBetIdsHtml(html, {
+    site: l.chatSource === 'eu' ? 'eu' : 'com',
+    esc,
+    textFor: betInfoText,
+    payoutFor: betPayoutFor,
+    collapse: true
+  });
+  const extras = dec.extras?.length
+    ? `<div class="chat-bet-extras hidden" data-bet-user="${esc(l.username || '')}">${dec.extras.join('')}</div>`
+    : '';
+  return dec.html + extras;
+}
+
 function renderAkteChat() {
   const el = $('akteChat');
   if (!el) return;
@@ -5036,7 +5116,7 @@ function renderAkteChat() {
   }
   el.innerHTML = lines.length
     ? lines
-        .map((l) => `<div class="akte-chat-line" data-uid="${esc(l.uid ?? '')}" title="Doppelklick = zur Stelle im Live-Chat"><span class="akte-chat-time">${esc(formatChatTime(l.receivedAt ?? l.ts))}</span> ${esc(l.message || '')}</div>`)
+        .map((l) => `<div class="akte-chat-line" data-uid="${esc(l.uid ?? '')}" title="Doppelklick = zur Stelle im Live-Chat"><span class="akte-chat-time">${esc(formatChatTime(l.receivedAt ?? l.ts))}</span> ${akteMessageHtml(l)}</div>`)
         .join('')
     : '<p class="hint">Seit dem App-Start nichts im Live-Chat geschrieben. „Stake-Verlauf laden“ zeigt die Nachrichten von Stake.</p>';
 }
@@ -6245,7 +6325,8 @@ async function init() {
     isWatched: isWatchedUser,
     offenderInfo,
     betInfoFor,
-    betInfoText
+    betInfoText,
+    betPayoutFor
   });
   await Promise.all([
     Emotes?.init({

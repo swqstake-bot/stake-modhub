@@ -5645,3 +5645,38 @@ button.sm {
 .bets-filters { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 .rh-config .rh-timer-fields input[type='number'] { width: auto; flex: 1 1 0; min-width: 0; }
 .rh-config .rh-timer-wrap { min-width: 0; }
+
+/* 0.4.109: Auszahlung im Bet-Chip, weitere Wetten aufklappen */
+.chat-bet-pay {
+  margin-left: 5px;
+  font-weight: 600;
+}
+.chat-bet-pay.is-win { color: #4ade80; }
+.chat-bet-pay.is-zero { color: var(--stake-text-dim); font-weight: 400; opacity: 0.75; }
+.chat-bet-pay.is-open { color: #ffd36b; font-weight: 500; }
+.chat-bet-chip.copied .chat-bet-pay { display: none; }
+.chat-bet-more {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  min-height: 0;
+  height: auto;
+  border-radius: 4px;
+  font-size: 0.82em;
+  line-height: 1.5;
+  font-weight: 600;
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: var(--stake-text);
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.chat-bet-more:hover { border-color: var(--stake-accent); }
+.chat-bet-more[aria-expanded='true'] { background: var(--stake-accent-soft); }
+.chat-bet-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 3px 0 2px 2.5em;
+}
+.chat-bet-extras.hidden { display: none; }

@@ -21,7 +21,7 @@ const { AutomuteRelayClient } = require('./lib/automute-relay-client');
 const notifySoundsStore = require('./lib/notify-sounds-store');
 const { CHATROOMS, LOCKDOWN_TOKEN, DEFAULT_WS_HOST, DEFAULT_WS_EU_HOST, resolveChatId, CHAT_SUBSCRIPTION_KEY, CHAT_SUBSCRIPTION_KEY_EU, DEFAULT_EU_CHAT_ID } = require('./lib/stake-constants');
 const { createBetRegistry } = require('./lib/bet-registry');
-const { extractBetIds } = require('./lib/bet-id-parse');
+const { extractBetIdsInOrder } = require('./lib/bet-id-parse');
 const {
   initAutoUpdate,
   disposeAutoUpdate,
@@ -271,7 +271,8 @@ function trackBetsInMessages(batch, site = 'com') {
   const siteKey = site === 'eu' ? 'eu' : 'com';
   for (const m of batch) {
     if (!m?.message) continue;
-    const ids = extractBetIds(m.message);
+    // Alle Wetten einer Nachricht sofort nachschlagen (Wetten-Liste); jede Wette nur einmal, in Text-Reihenfolge
+    const ids = extractBetIdsInOrder(m.message);
     for (const id of ids) {
       betRegistry
         .track(

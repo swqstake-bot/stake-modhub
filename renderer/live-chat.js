@@ -246,17 +246,23 @@
     let bodyHtml = replyHtml || msgHtml;
     // Bet-IDs direkt als „Plinko · 2000× · $200“ zeigen (Klick kopiert die ID); sonst Info hinten anhängen
     let chips = 0;
+    let extrasHtml = '';
     const textFor = getCtx().betInfoText;
     if (m.betId && typeof textFor === 'function' && window.BetIdParse?.decorateBetIdsHtml) {
       const dec = window.BetIdParse.decorateBetIdsHtml(bodyHtml, {
         site: m.chatSource === 'eu' ? 'eu' : 'com',
         esc,
-        textFor
+        textFor,
+        payoutFor: getCtx().betPayoutFor,
+        collapse: true
       });
       bodyHtml = dec.html;
       chips = dec.count;
+      if (dec.extras?.length) {
+        extrasHtml = `<div class="chat-bet-extras hidden" data-bet-user="${esc(m.username || '')}">${dec.extras.join('')}</div>`;
+      }
     }
-    return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}${offenderHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}${chips ? '' : betInfoHtml(m)}</div>`;
+    return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}${offenderHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}${chips ? '' : betInfoHtml(m)}${extrasHtml}</div>`;
   }
 
   /* ── DOM-Zustand pro Chat-Box (Hub + Rollhunt) ──
