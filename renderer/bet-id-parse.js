@@ -11,6 +11,7 @@
     if (UUID_RE.test(s)) return true;
     if (/^casino:\d{12}$/i.test(s)) return true;
     if (/^house:\d{12}$/i.test(s)) return true;
+    if (/^sport:\d{6,12}$/i.test(s)) return true;
     const n = digitCount(s);
     return n >= 12 && n <= 20;
   }
@@ -24,6 +25,7 @@
       if (/^\d+$/.test(rest)) return `house:${rest}`;
       return clean;
     }
+    if (/^sport:\d+$/i.test(clean)) return clean.toLowerCase();
     if (/^house:/i.test(clean)) {
       const rest = clean.replace(/^house:/i, '').replace(/\./g, '');
       if (/^\d+$/.test(rest)) return `house:${rest}`;
@@ -36,7 +38,8 @@
   }
 
   function extractBetIds(text) {
-    const t = String(text || '');
+    // Geteilte Links: …&iid=sport%3A707964196 → „sport:707964196“
+    const t = String(text || '').replace(/%3A/gi, ':');
     if (!t) return [];
     const found = new Set();
     const add = (raw) => {
@@ -48,6 +51,8 @@
     while ((m = casinoFull.exec(t))) add(m[0]);
     const houseFull = /house:\d{12}/gi;
     while ((m = houseFull.exec(t))) add(m[0]);
+    const sportFull = /sport:\d{6,12}/gi;
+    while ((m = sportFull.exec(t))) add(m[0].toLowerCase());
     const hashPat = /#([\d.]+|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/gi;
     while ((m = hashPat.exec(t))) add(m[1]);
     const prefixPat =
@@ -69,6 +74,7 @@
       const score = (id) => {
         if (/^casino:\d{12}$/i.test(id)) return 5;
         if (/^house:\d{12}$/i.test(id)) return 5;
+        if (/^sport:\d{6,12}$/i.test(id)) return 5;
         if (id.includes('.')) return 4;
         if (UUID_RE.test(id)) return 3;
         return 2;
@@ -78,10 +84,91 @@
     return ranked[0];
   }
 
+  /** Lookup-Schlüssel wie in lib/bet-registry.js: „com|house:…“, „eu|sport:…“. */
+  function betRegistryKey(betId, site) {
+    const id = normalizeBetIdForLookup(betId).toLowerCase();
+    if (!id) return '';
+    return `${site === 'eu' ? 'eu' : 'com'}|${id}`;
+  }
+
+  /**
+   * Kurzinfo hinter der Bet-ID im Chat: „Plinko · 2000× · $200“, „18er-Kombi · 148,23× · offen“.
+   * opts.fmtMulti(n) → Text, opts.money(amount, currency) → Text („$200“ oder Krypto).
+   */
+  function formatBetInline(rec, opts = {}) {
+    if (!rec || !rec.lookupOk) return '';
+    const parts = [];
+    if (rec.game) parts.push(String(rec.game));
+    const multi = Number(rec.multiplier) || 0;
+    if (multi > 0) {
+      const m = typeof opts.fmtMulti === 'function' ? opts.fmtMulti(multi) : multi.toFixed(2);
+      parts.push(`${m}×`);
+    }
+    if (rec.amount != null && typeof opts.money === 'function') {
+      const amt = opts.money(rec.amount, rec.currency);
+      if (amt) parts.push(amt);
+    }
+    if (rec.sport && /pending|active|open/i.test(String(rec.status || ''))) parts.push('offen');
+    if (rec.hidden) parts.push('versteckt');
+    return parts.join(' · ');
+  }
+
+  // „casino:5001.1234.5678“, „house:…“, „sport:707964196“ und geteilte Links „…?iid=sport%3A707964196&modal=bet“
+  // dazu „#5001.1234.5678“, „#<uuid>“, nackte UUIDs, „5001.1234.5678“ und 12-stellige Zahlen
+  const UUID_SRC = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+  const BET_TOKEN_HTML_RE = new RegExp(
+    [
+      `https?:\\/\\/[^\\s<>"]*?[?&](?:amp;)?iid=(?:sport|house|casino)(?:%3A|:)(?:${UUID_SRC}|[\\d.]+)[^\\s<>"]*`,
+      `\\b(?:casino|house):(?:${UUID_SRC}|\\d[\\d.]{4,}\\d)\\b`,
+      `\\bsport:\\d{6,12}\\b`,
+      `#(?:${UUID_SRC}|\\d[\\d.]{4,}\\d)\\b`,
+      `\\b${UUID_SRC}\\b`,
+      `\\b\\d{1,4}(?:\\.\\d{3}){2,}(?:\\.\\d{1,4})?\\b`,
+      `(?<![\\d.])\\d{12}(?![\\d.])`
+    ].join('|'),
+    'gi'
+  );
+
+  /** Was beim Klick kopiert wird: Casino als „casino:500112345678“ (wie Stake), Sport als „sport:…“. */
+  function betCopyId(token) {
+    const raw = String(token || '').replace(/&amp;/g, '&');
+    const id = extractPrimaryBetId(raw);
+    if (!id) return '';
+    return normalizeBetIdForLookup(id).replace(/^house:/i, 'casino:');
+  }
+
+  /**
+   * Ersetzt Bet-IDs im schon escapten Nachrichten-HTML durch einen Chip.
+   * opts.site ('com'|'eu'), opts.esc, opts.textFor(key) → Kurzinfo oder ''.
+   * Rückgabe { html, count }.
+   */
+  function decorateBetIdsHtml(html, opts = {}) {
+    const esc = typeof opts.esc === 'function' ? opts.esc : (s) => String(s);
+    const textFor = typeof opts.textFor === 'function' ? opts.textFor : () => '';
+    let count = 0;
+    const out = String(html || '').replace(BET_TOKEN_HTML_RE, (token) => {
+      const copy = betCopyId(token);
+      if (!copy) return token;
+      const key = betRegistryKey(copy, opts.site);
+      if (!key) return token;
+      count += 1;
+      const text = textFor(key) || '';
+      // Solange nichts geladen ist: Original-Text wie bisher (ohne &amp;-Doppel-Escape)
+      const rawText = token.replace(/&amp;/g, '&');
+      const cls = text ? 'chat-bet-chip resolved' : 'chat-bet-chip';
+      return `<span class="${cls}" data-bet-key="${esc(key)}" data-bet-copy="${esc(copy)}" data-bet-raw="${esc(rawText)}" title="${esc(copy)} — Klick = kopieren · Doppelklick = Bet-Lookup">${text ? esc(text) : token}</span>`;
+    });
+    return { html: out, count };
+  }
+
   window.BetIdParse = {
     extractBetIds,
     extractPrimaryBetId,
     normalizeBetIdForLookup,
-    isPlausibleBetId
+    isPlausibleBetId,
+    betRegistryKey,
+    formatBetInline,
+    betCopyId,
+    decorateBetIdsHtml
   };
 })();

@@ -152,7 +152,8 @@
     if (u.preferenceHideBets) tags.push('Hide bets');
   return `<div class="hist-user">
     <p><strong>@${esc(u.name)}</strong> · ID ${esc(u.id)}</p>
-    <p>Erstellt: ${u.createdAt ? new Date(u.createdAt).toLocaleString('de-DE') : '—'} · Gemutet: ${u.isMuted ? 'ja' : 'nein'}</p>
+    <p>Konto erstellt: ${u.createdAt ? new Date(u.createdAt).toLocaleString('de-DE') : '—'} · Gemutet: ${u.isMuted ? 'ja' : 'nein'}</p>
+    ${u.community && 'lastRain' in u.community ? `<p>Letzter Rain-Empfang: ${esc(formatLastRain(u.community.lastRain))}</p>` : ''}
     <p>Tags: ${esc(tags.join(', ') || '—')} · Flags: ${esc(flags)} · Rollen: ${esc(roles)}</p>
     ${
       st

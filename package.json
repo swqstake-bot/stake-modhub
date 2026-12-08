@@ -1,6 +1,6 @@
 {
   "name": "stake-modhub",
-  "version": "0.4.105",
+  "version": "0.4.106",
   "description": "Stake Mod Hub — Electron (ModHub + RH + Extension APIs)",
   "main": "main.js",
   "private": true,

@@ -157,6 +157,16 @@
     return fn(m.username, m.chatSource);
   }
 
+  /** Wett-Kurzinfo hinter der Bet-ID („Plinko · 2000× · $200“); wird nachträglich gefüllt, sobald der Lookup da ist. */
+  function betInfoHtml(m) {
+    const fn = getCtx().betInfoFor;
+    if (!m?.betId || typeof fn !== 'function') return '';
+    const info = fn(m);
+    if (!info?.key) return '';
+    const { esc } = getCtx();
+    return ` <span class="chat-bet-info" data-bet-key="${esc(info.key)}">${esc(info.text || '')}</span>`;
+  }
+
   function lineClasses(m) {
     const { state, isVeri2, isOwnModChatUser, isWatched } = getCtx();
     const parts = ['chat-line'];
@@ -208,8 +218,7 @@
       ? window.ChatColors.formatUserHtml(userName, { isSelf, esc, colorEnabled })
       : `<span class="user" data-username="${esc(userName)}">${esc(userName)}</span>`;
 
-    const euMark =
-      m.chatSource === 'eu' ? `<span class="chat-source-eu" title="stake.eu">EU</span>` : '';
+    const euMark = '';
     const off = offenderFor(m);
     const offenderHtml = off
       ? `<span class="chat-offender chat-offender-${esc(off.state)}" title="${esc(off.title)}">${esc(off.badge)}</span>`
@@ -234,8 +243,20 @@
       replyHtml = `<div class="chat-reply-block"><div class="chat-reply-meta"><span class="chat-reply-icon" aria-hidden="true">↩</span> ${replyTarget}</div><div class="chat-reply-body">${msgHtml}</div>${quoteHtml}</div>`;
     }
 
-    const bodyHtml = replyHtml || msgHtml;
-    return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}${offenderHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}</div>`;
+    let bodyHtml = replyHtml || msgHtml;
+    // Bet-IDs direkt als „Plinko · 2000× · $200“ zeigen (Klick kopiert die ID); sonst Info hinten anhängen
+    let chips = 0;
+    const textFor = getCtx().betInfoText;
+    if (m.betId && typeof textFor === 'function' && window.BetIdParse?.decorateBetIdsHtml) {
+      const dec = window.BetIdParse.decorateBetIdsHtml(bodyHtml, {
+        site: m.chatSource === 'eu' ? 'eu' : 'com',
+        esc,
+        textFor
+      });
+      bodyHtml = dec.html;
+      chips = dec.count;
+    }
+    return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}${offenderHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}${chips ? '' : betInfoHtml(m)}</div>`;
   }
 
   /* ── DOM-Zustand pro Chat-Box (Hub + Rollhunt) ──

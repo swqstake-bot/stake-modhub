@@ -166,3 +166,43 @@ test('Bettel: Frage nach der Spendenfunktion ist kein spende-mir', () => {
   assert.ok(!scoreBeggingMessage('Jo, kann mir einer sagen wie oder ab wann man im Chat spenden kann?').hits.includes('spende-mir'));
   assert.ok(scoreBeggingMessage('wer spendet mir was').hits.includes('spende-mir'));
 });
+
+// ---- Verbesserungsrunde nach 0.4.105 ----
+test('Bettel nach 0.4.105: Wetter, Fahrräder, kein Geld frei; Rettung bitte, Moneten übrig, Unterstützung erkannt', () => {
+  assert.strictEqual(scoreBeggingMessage('nicht mehr rain bitte... fur 3 tage nur regen drausen').score, 0);
+  assert.strictEqual(scoreBeggingMessage('wir borgen uns die fahrräder darum? @Reebo').score, 0);
+  assert.strictEqual(scoreBeggingMessage('hab trotzdem kein Geld... naja Hauptsache mir gehts gut').score, 0);
+  assert.ok(scoreBeggingMessage('kann mir wer 10 euro borgen').hits.includes('geld-bettel'));
+  assert.ok(scoreBeggingMessage('Rettung bitte😭').hits.includes('rettung'));
+  assert.ok(scoreBeggingMessage('wo kleine rettung').hits.includes('rettung'));
+  assert.strictEqual(scoreBeggingMessage('die rettung kam zu spät').score, 0);
+  assert.ok(scoreBeggingMessage('Hat jemand paar moneten für arme mann übrig').hits.includes('uebrig'));
+  assert.ok(scoreBeggingMessage('Mir könnte nicht zufällig jemand bisschen Unterstützung beitragen? Ich revanchiere mich').hits.includes('unterstuetzung'));
+  assert.strictEqual(scoreBeggingMessage('danke für die unterstützung jungs').score, 0);
+});
+
+test('Toxic/Hilfe/Sprache/Casino/Link nach 0.4.105', () => {
+  const live = (s) => scoreLiveMessage({ username: 'u', message: s, recentTexts: [s], recentTimesMs: [Date.now()] });
+  assert.strictEqual(live('Ach du Scheiße autsch'), null);
+  assert.strictEqual(live('@Zotti ohne scheiss. Gorgonzola sosse wars'), null);
+  assert.strictEqual(live('30% rtp bei keno ist doch frech scheisse'), null);
+  assert.ok(live('@x du hurensohn').tags.includes('Toxic'));
+  assert.ok(scoreToxicMessage('du bist so dumm').hits.includes('beleidigung'));
+  assert.ok(!isHelpCry('irl wäre selbstmord'));
+  assert.ok(!isHelpCry('Reden die da über suizid ? @droz'));
+  assert.ok(isHelpCry('Bin sucizid gefährdet kann wer helfen'));
+  assert.ok(live('İngilizce yok yok çok iyi değil').tags.includes('Sprache'));
+  assert.ok(live('auf roobet gibts mehr rakeback').tags.includes('Casino'));
+  assert.strictEqual(live('00000000000000'), null);
+  assert.strictEqual(live('https://www.directupload.eu/file/d/9350/b3uip7fx_jpg.htm'), null);
+});
+
+test('Betteln: Rain-Frage und Funktionstest sind kein Betteln (Schalter-Stichprobe)', () => {
+  assert.strictEqual(scoreBeggingMessage('Was ist denn Rain bitte schön?').score, 0);
+  assert.strictEqual(
+    scoreBeggingMessage('ich konnte nicht spenden vorhinn wollte testen ob mir einer was schicken kann trick17, spenden sind nun raus').score,
+    0
+  );
+  assert.ok(scoreBeggingMessage('rain bitte').hits.includes('rain-tip'));
+  assert.ok(scoreBeggingMessage('kann mir jemand was schicken bitte').hits.includes('schick-bettel'));
+});

@@ -110,8 +110,9 @@ function hubSettings(site = getActiveSite()) {
   return state.settings || {};
 }
 
+/** stake.eu wird seit 0.4.106 nicht mehr unterstützt (Einstellung wird beim Laden abgeschaltet). */
 function isEuSiteEnabled() {
-  return state.settings?.wsEuEnabled === true && String(state.settings?.apiKeyEu || '').trim() !== '';
+  return false;
 }
 
 function syncSiteTabsUi() {
@@ -137,10 +138,7 @@ function syncSiteTabsUi() {
   }
   const siteHint = $('hubSiteHint');
   if (siteHint) {
-    siteHint.textContent =
-      site === 'eu'
-        ? 'Alles getrennt: Chat-Logs, Analyse, Veri2, HashIP, Blueprints nur für stake.eu'
-        : 'Alles getrennt: Chat-Logs, Analyse, Veri2, HashIP, Blueprints nur für stake.com';
+    siteHint.textContent = 'Chat-Logs, Analyse, Veri2, HashIP, Blueprints, RH/Automsg/Automute für stake.com.';
   }
 }
 
@@ -1195,7 +1193,166 @@ function removeRhSession(id) {
   setRhStopButtonsEnabled(!!getSelectedRhSession()?.active);
 }
 
+/* ── Laufende Rollhunts als verschiebbare Box im Live-Chat (unten rechts) ── */
+const RH_LIVE_BOX_KEY = 'modhub.rhLiveBox';
+
+function loadRhLiveBoxPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(RH_LIVE_BOX_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveRhLiveBoxPrefs(patch) {
+  const next = { ...loadRhLiveBoxPrefs(), ...patch };
+  try {
+    localStorage.setItem(RH_LIVE_BOX_KEY, JSON.stringify(next));
+  } catch {
+    /* egal */
+  }
+  return next;
+}
+
+function applyRhLiveBoxPosition() {
+  const box = $('rhLiveBox');
+  const wrap = box?.parentElement;
+  if (!box || !wrap) return;
+  const pos = loadRhLiveBoxPrefs().pos;
+  if (!pos) {
+    box.style.left = '';
+    box.style.top = '';
+    box.style.right = '';
+    box.style.bottom = '';
+    return;
+  }
+  // Prozent statt Pixel: bleibt bei Fenstergröße-Änderung im Chat
+  const maxX = Math.max(0, wrap.clientWidth - box.offsetWidth);
+  const maxY = Math.max(0, wrap.clientHeight - box.offsetHeight);
+  box.style.right = 'auto';
+  box.style.bottom = 'auto';
+  box.style.left = `${Math.round(Math.min(1, Math.max(0, pos.x)) * maxX)}px`;
+  box.style.top = `${Math.round(Math.min(1, Math.max(0, pos.y)) * maxY)}px`;
+}
+
+/** Crash: Top 3 eigene Zeilen, daher Kopfzeile ohne Platz 1. Andere Spiele: wie im Rollhunt-Tab. */
+function rhLiveBoxMeta(s) {
+  if (s.game !== 'Crash') return formatRhSessionMeta(s);
+  let head;
+  if (s.mode === 'highestMulti') {
+    head = s.overtime
+      ? `Verlängerung +${formatRhCountdown(Math.max(0, Date.now() - (s.overtimeSince || Date.now())))}`
+      : formatRhCountdown(s.deadlineTs ? Math.max(0, s.deadlineTs - Date.now()) : 0);
+  } else {
+    head = `ab ${s.minMulti}x`;
+  }
+  return `${head} · ${s.bets.length} Wetten`;
+}
+
+function rhLiveBoxTop3Html(s) {
+  if (s.game !== 'Crash') return '';
+  const top = getRhRankedBets(s).slice(0, 3);
+  if (!top.length) return '<span class="rh-live-box-place">noch kein Treffer</span>';
+  return top
+    .map(
+      (b, i) =>
+        `<span class="rh-live-box-place"><b>${i + 1}.</b> @${esc(b.username)} <span class="rh-live-box-multi">${esc(fmtMulti(b.multiplier))}x</span></span>`
+    )
+    .join('');
+}
+
+function renderRhLiveBox() {
+  const box = $('rhLiveBox');
+  const body = $('rhLiveBoxBody');
+  if (!box || !body) return;
+  const active = getAllActiveRhSessions();
+  if (!active.length) {
+    box.classList.add('hidden');
+    return;
+  }
+  const wasHidden = box.classList.contains('hidden');
+  box.classList.remove('hidden');
+  const collapsed = loadRhLiveBoxPrefs().collapsed === true;
+  box.classList.toggle('collapsed', collapsed);
+  const title = $('rhLiveBoxTitle');
+  if (title) title.textContent = active.length > 1 ? `${active.length} Rollhunts aktiv` : 'Rollhunt aktiv';
+  const toggle = $('rhLiveBoxToggle');
+  if (toggle) toggle.textContent = collapsed ? '▸' : '▾';
+  body.innerHTML = active
+    .map((s) => {
+      const cls = ['rh-live-box-row', s.overtime ? 'overtime' : '', s.id === state.rhActiveId ? 'selected' : '']
+        .filter(Boolean)
+        .join(' ');
+      return `<button type="button" class="${cls}" data-rh-live="${esc(s.id)}" title="Klick = im Rollhunt-Tab öffnen">
+        <span class="rh-live-box-game">${esc(s.game)}</span>
+        <span class="rh-live-box-meta">${esc(rhLiveBoxMeta(s))}</span>${rhLiveBoxTop3Html(s)}
+      </button>`;
+    })
+    .join('');
+  if (wasHidden) applyRhLiveBoxPosition();
+}
+
+function wireRhLiveBox() {
+  const box = $('rhLiveBox');
+  const head = $('rhLiveBoxHead');
+  if (!box || !head) return;
+  $('rhLiveBoxToggle')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    saveRhLiveBoxPrefs({ collapsed: !box.classList.contains('collapsed') });
+    renderRhLiveBox();
+    applyRhLiveBoxPosition();
+  });
+  $('rhLiveBoxBody')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-rh-live]');
+    if (!row) return;
+    document.querySelector('.tab[data-tab="rh"]')?.click();
+    selectRhSession(row.dataset.rhLive);
+  });
+  head.addEventListener('dblclick', () => {
+    saveRhLiveBoxPrefs({ pos: null });
+    applyRhLiveBoxPosition();
+  });
+  head.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    const wrap = box.parentElement;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startLeft = box.offsetLeft;
+    const startTop = box.offsetTop;
+    const maxX = Math.max(0, wrap.clientWidth - box.offsetWidth);
+    const maxY = Math.max(0, wrap.clientHeight - box.offsetHeight);
+    let x = startLeft;
+    let y = startTop;
+    head.setPointerCapture(e.pointerId);
+    box.classList.add('dragging');
+    const move = (ev) => {
+      x = Math.min(maxX, Math.max(0, startLeft + ev.clientX - startX));
+      y = Math.min(maxY, Math.max(0, startTop + ev.clientY - startY));
+      box.style.right = 'auto';
+      box.style.bottom = 'auto';
+      box.style.left = `${x}px`;
+      box.style.top = `${y}px`;
+    };
+    const up = () => {
+      head.removeEventListener('pointermove', move);
+      head.removeEventListener('pointerup', up);
+      head.removeEventListener('pointercancel', up);
+      box.classList.remove('dragging');
+      if (x !== startLeft || y !== startTop) {
+        saveRhLiveBoxPrefs({ pos: { x: maxX ? x / maxX : 1, y: maxY ? y / maxY : 1 } });
+      }
+    };
+    head.addEventListener('pointermove', move);
+    head.addEventListener('pointerup', up);
+    head.addEventListener('pointercancel', up);
+  });
+  window.addEventListener('resize', () => {
+    if (!box.classList.contains('hidden')) applyRhLiveBoxPosition();
+  });
+}
+
 function renderRhSessionsList() {
+  renderRhLiveBox();
   const box = $('rhSessionsList');
   const countEl = $('rhSessionCount');
   if (!box) return;
@@ -2264,6 +2421,7 @@ function renderChats(opts) {
 }
 
 function renderRhBets() {
+  renderRhLiveBox();
   const box = $('rhBetLog');
   const title = $('rhBetLogTitle');
   const resetBtn = $('btnRhResetOrder');
@@ -3431,7 +3589,6 @@ async function doLogin() {
         : 'stake.eu aktiviert, aber EU API-Key fehlt.';
     }
   }
-  ModChat?.onLogin?.(state.modUser);
   updateLoginUi();
   renderChats();
   renderHubIndexes();
@@ -3558,6 +3715,73 @@ function updateBetsSortHeaders() {
   });
 }
 
+/** Einsatz kurz für die Chat-Zeile: „$200“, „$4.50“, ohne Kurse „0.0012 BTC“. */
+function betInlineMoney(amount, currency) {
+  const usd = toUsd(amount, currency);
+  if (usd != null) return usd >= 100 ? `$${Math.round(usd).toLocaleString('en-US')}` : `$${usd.toFixed(2)}`;
+  return fmtCryptoShort(amount, currency);
+}
+
+function betInlineText(rec) {
+  if (!rec || !window.BetIdParse?.formatBetInline) return '';
+  return window.BetIdParse.formatBetInline(rec, {
+    fmtMulti: (n) => fmtMulti(n).replace(/\.00$/, ''),
+    money: betInlineMoney
+  });
+}
+
+function betInfoFor(m) {
+  if (!m?.betId || !window.BetIdParse?.betRegistryKey) return null;
+  const key = window.BetIdParse.betRegistryKey(m.betId, m.chatSource === 'eu' ? 'eu' : 'com');
+  if (!key) return null;
+  return { key, text: betInlineText(state.betByKey[key]) };
+}
+
+function betInfoText(key) {
+  return betInlineText(state.betByKey[key]);
+}
+
+/** Bereits gerenderte Chat-Zeilen nachziehen (Lookup kommt erst nach der Nachricht). */
+function patchChatBetInfo(key) {
+  const k = key ? `[data-bet-key="${CSS.escape(key)}"]` : '';
+  document.querySelectorAll(`.chat-bet-info${k}`).forEach((el) => {
+    const text = betInfoText(el.dataset.betKey);
+    if (el.textContent !== text) el.textContent = text;
+  });
+  document.querySelectorAll(`.chat-bet-chip${k}`).forEach((el) => {
+    if (el.dataset.copied) return;
+    const info = betInfoText(el.dataset.betKey);
+    const text = info || el.dataset.betRaw || el.dataset.betCopy || '';
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('resolved', !!info);
+  });
+}
+
+/** Klick auf den Wett-Chip im Chat kopiert die echte ID (casino:… / sport:…). */
+function wireChatBetChips() {
+  document.addEventListener('click', (e) => {
+    const chip = e.target.closest?.('.chat-bet-chip');
+    if (!chip) return;
+    e.stopPropagation();
+    const id = chip.dataset.betCopy || '';
+    if (!id || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(id)
+      .then(() => {
+        const prev = chip.textContent;
+        chip.dataset.copied = '1';
+        chip.classList.add('copied');
+        chip.textContent = 'kopiert ✓';
+        setTimeout(() => {
+          delete chip.dataset.copied;
+          chip.classList.remove('copied');
+          chip.textContent = betInfoText(chip.dataset.betKey) || prev;
+        }, 900);
+      })
+      .catch(() => {});
+  });
+}
+
 function upsertBetRecord(record) {
   if (!record?.key) return;
   const idx = state.bets.findIndex((b) => b.key === record.key);
@@ -3565,7 +3789,11 @@ function upsertBetRecord(record) {
   else state.bets.unshift(record);
   state.betByKey[record.key] = record;
   renderBetsTable();
-  ensureConvRates().then(() => renderBetsTable());
+  patchChatBetInfo(record.key);
+  ensureConvRates().then(() => {
+    renderBetsTable();
+    patchChatBetInfo(record.key);
+  });
 }
 
 function setBetsList(bets) {
@@ -3575,7 +3803,11 @@ function setBetsList(bets) {
     if (b?.key) state.betByKey[b.key] = b;
   }
   renderBetsTable();
-  ensureConvRates().then(() => renderBetsTable());
+  patchChatBetInfo();
+  ensureConvRates().then(() => {
+    renderBetsTable();
+    patchChatBetInfo();
+  });
 }
 
 function renderBetsTable() {
@@ -5184,9 +5416,6 @@ function wireSettings() {
     await saveSettingsFromForm();
     syncSiteTabsUi();
     $('loginStatus').textContent = 'Einstellungen gespeichert.';
-    if (state.loggedIn && ModChat?.isAllowedMod?.(state.modUser)) {
-      ModChat.reconnect?.();
-    }
     if (state.settings.dataPath) {
       await refreshBlueprints();
       await refreshVeri2();
@@ -5242,18 +5471,8 @@ function wireSettings() {
     }
   });
 
-  $('modChatEnabled')?.addEventListener('change', async () => {
-    await saveSettingsFromForm();
-    if (state.loggedIn && ModChat?.isAllowedMod?.(state.modUser)) {
-      if (state.settings.modChatEnabled === false) ModChat.onLogout?.();
-      else ModChat.onLogin?.(state.modUser);
-    }
-  });
-
-  $('modChatUrl')?.addEventListener('change', async () => {
-    await saveSettingsFromForm();
-    if (state.loggedIn && ModChat?.isAllowedMod?.(state.modUser)) ModChat.reconnect?.();
-  });
+  $('modChatEnabled')?.addEventListener('change', () => saveSettingsFromForm());
+  $('modChatUrl')?.addEventListener('change', () => saveSettingsFromForm());
 
   $('btnSeedBlueprints')?.addEventListener('click', async () => {
     const res = await modHub.seedBlueprints({ force: true });
@@ -5338,13 +5557,9 @@ async function init() {
     isVeri2,
     isOwnModChatUser,
     isWatched: isWatchedUser,
-    offenderInfo
-  });
-  ModChat?.init?.({
-    state,
-    $,
-    esc,
-    formatChatTime
+    offenderInfo,
+    betInfoFor,
+    betInfoText
   });
   await Promise.all([
     Emotes?.init({
@@ -5371,6 +5586,8 @@ async function init() {
   wireHub();
   wireWatchlist();
   wireRh();
+  wireRhLiveBox();
+  wireChatBetChips();
   wireBets();
   wireAutomsg();
   wireNotifySounds();
