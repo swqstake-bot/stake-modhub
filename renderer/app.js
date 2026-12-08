@@ -80,6 +80,7 @@ const state = {
     filterDateTo: '',
     filterMinMulti: '',
     filterMaxMulti: '',
+    filterKind: '',
     sortCol: 'time',
     sortDir: 'desc'
   },
@@ -2134,6 +2135,7 @@ function onWatchlistChanged() {
   renderChats({ forceFull: true });
   renderHubIndexes();
   syncWatchButtonUi();
+  renderAkteChips();
   renderWatchlistPanel();
   window.AnalysePanel?.onWatchlistChanged?.();
   window.BotSuspectsPanel?.onWatchlistChanged?.();
@@ -2148,7 +2150,7 @@ function syncWatchButtonUi() {
   btn.textContent = on ? '👁 Unwatch' : '👁 Watch';
   btn.title = on
     ? `${name} von der Watchlist entfernen`
-    : 'User beobachten: neue Nachrichten landen in der Watch-Box unten im Hub';
+    : 'User beobachten: neue Nachrichten landen im Radar unter Watch';
   btn.disabled = !name;
 }
 
@@ -2629,6 +2631,7 @@ function buildRainIndexEntry(m, line) {
     preview: recipientText,
     totalLabel,
     shares,
+    recipients,
     idx: line.idx,
     chatSource: line.chatSource || ''
   };
@@ -2753,15 +2756,20 @@ function renderAutoMsgList() {
   list.innerHTML = msgs
     .map((m) => {
       const activeCls = m.autoEnabled && (Number(m.autoIntervalMinutes) || 0) > 0 ? ' is-active' : '';
+      const min = Math.max(0, Number(m.autoIntervalMinutes) || 0);
+      const autoLabel = activeCls ? `Autopost · ${min} min` : 'Autopost aus';
       return `<div class="automsg-row" data-id="${esc(m.id)}">
-        <button type="button" class="automsg-btn-edit sm" data-action="edit" title="Text &amp; Titel bearbeiten">✎</button>
+        <span class="automsg-state${activeCls}" title="${esc(autoMsgMetaLabel(m))}"></span>
         <div class="automsg-row-body">
           <span class="automsg-row-title">${esc(m.label || 'Automsg')}${m.appendRulesLink ? ' <span class="hint">(Regeln)</span>' : ''}</span>
           <span class="automsg-row-preview">${esc(autoMsgPreview(m))}</span>
           <span class="automsg-row-meta">${esc(autoMsgMetaLabel(m))}</span>
         </div>
-        <button type="button" class="automsg-btn-send sm" data-action="send" title="Jetzt senden">▶</button>
-        <button type="button" class="automsg-btn-settings sm${activeCls}" data-action="settings" title="Autopost-Einstellungen">⚙</button>
+        <div class="automsg-row-actions">
+          <button type="button" class="automsg-btn-send sm primary" data-action="send" title="Jetzt einmal senden">Senden</button>
+          <button type="button" class="automsg-btn-settings sm${activeCls}" data-action="settings" title="Autopost-Einstellungen">${esc(autoLabel)}</button>
+          <button type="button" class="automsg-btn-edit sm" data-action="edit" title="Text &amp; Titel bearbeiten">Bearbeiten</button>
+        </div>
       </div>`;
     })
     .join('');
@@ -3026,7 +3034,7 @@ function setValidateButtonState(validated) {
   else btn.classList.remove('validated');
 }
 
-function formatIndexItemHtml(it, i) {
+function formatIndexItemHtml(it, i, kindLabel = '', kind = '') {
   const user = stripAt(it.username || it.user || '');
   const time = it.time || '';
   const msg = String(it.text || it.preview || '').trim();
@@ -3066,6 +3074,7 @@ function formatIndexItemHtml(it, i) {
         : '';
     return `<div class="${itemCls}" data-i="${i}" title="${esc(fullTitle)}">
       <div class="index-item-meta">
+        ${kindLabel ? `<span class="radar-kind radar-kind-${esc(kind)}">${esc(kindLabel)}</span>` : ''}
         ${user ? `<span class="index-item-user">${esc(user)}</span>` : '<span></span>'}
         ${time ? `<span class="index-item-time">${esc(time)}</span>` : ''}
       </div>
@@ -3137,6 +3146,12 @@ function renderHubIndexes() {
   setIndexCount('rainIndexCount', rains.length);
   setIndexCount('flaggedIndexCount', flagged.length);
   setIndexCount('watchIndexCount', watch.length);
+  renderRadarAll([
+    ['flagged', flagged, (it) => openFlaggedChatHistory(it)],
+    ['tag', tagged, (it) => openTaggedItem(it)],
+    ['watch', watch, (it) => openWatchItem(it)],
+    ['rain', rains, (it) => scrollToLine(it.idx)]
+  ]);
 }
 
 function scrollToLiveChatUid(uid) {
@@ -3225,7 +3240,7 @@ function setModActionsEnabled(on) {
 }
 
 function setUserActionsEnabled(on) {
-  ['btnModAction', 'btnWarn', 'btnUserHash', 'btnAddVeri2', 'btnChatHistory'].forEach((id) => {
+  ['btnModAction', 'btnWarn', 'btnUserHash', 'btnAddVeri2', 'btnChatHistory', 'btnAkteUnmute', 'btnAkteChatApi'].forEach((id) => {
     const el = $(id);
     if (el) el.disabled = !on || !state.loggedIn;
   });
@@ -3347,6 +3362,7 @@ async function ensureConvRates(force = false) {
 }
 
 function clearValidatedUser() {
+  akteReset();
   state.validatedUser = '';
   state.validatedUserId = '';
   setValidateButtonState(false);
@@ -3618,6 +3634,11 @@ function readBetsFiltersFromUi() {
   v.filterDateTo = $('betsFilterDateTo')?.value || '';
   v.filterMinMulti = $('betsFilterMinMulti')?.value ?? '';
   v.filterMaxMulti = $('betsFilterMaxMulti')?.value ?? '';
+  v.filterKind = $('betsFilterKind')?.value || '';
+}
+
+function isSportBet(b) {
+  return !!b?.sport || /(?:^|\|)sport:/i.test(String(b?.key || ''));
 }
 
 function syncBetsFiltersToUi() {
@@ -3628,6 +3649,7 @@ function syncBetsFiltersToUi() {
   if ($('betsFilterDateTo')) $('betsFilterDateTo').value = v.filterDateTo;
   if ($('betsFilterMinMulti')) $('betsFilterMinMulti').value = v.filterMinMulti;
   if ($('betsFilterMaxMulti')) $('betsFilterMaxMulti').value = v.filterMaxMulti;
+  if ($('betsFilterKind')) $('betsFilterKind').value = v.filterKind || '';
 }
 
 function betRowDateIso(b) {
@@ -3654,6 +3676,9 @@ function getFilteredSortedBets() {
   if (v.filterUser) {
     const q = v.filterUser.replace(/^@/, '').toLowerCase();
     rows = rows.filter((b) => (b.lastUsername || b.username || '').toLowerCase().includes(q));
+  }
+  if (v.filterKind) {
+    rows = rows.filter((b) => (v.filterKind === 'sport') === isSportBet(b));
   }
   if (v.filterGame) {
     const q = v.filterGame.toLowerCase();
@@ -3844,9 +3869,15 @@ function renderBetsTable() {
         timeStyle: 'short'
       });
       const sel = b.key === state.selectedBetKey ? ' bets-row-selected' : '';
-      const st = b.lookupOk
-        ? '<span class="bet-ok">OK</span>'
-        : `<span class="bet-fail" title="${esc(b.lookupError || '')}">Fehler</span>`;
+      const sport = isSportBet(b);
+      const open = sport && /pending|active|open/i.test(String(b.status || ''));
+      const st = !b.lookupOk
+        ? `<span class="bet-fail" title="${esc(b.lookupError || '')}">Fehler</span>`
+        : open
+          ? '<span class="bet-open" title="Sportwette noch nicht entschieden">offen</span>'
+          : '<span class="bet-ok">OK</span>';
+      const gameName = sport ? b.game || 'Sportwette' : window.BetIdParse?.prettyGameName?.(b.game) || b.game;
+      const kindTag = `<span class="bets-kind${sport ? ' is-sport' : ''}">${sport ? 'SPORT' : 'BET'}</span>`;
       const amt = fmtMoney(b.amount, b.currency);
       const pay = fmtMoney(b.payout, b.currency);
       const multi = b.multiplier > 0 ? `${fmtMulti(b.multiplier)}x` : '—';
@@ -3856,7 +3887,7 @@ function renderBetsTable() {
         <td>${esc(ts)}</td>
         <td>${userCell}${seen}</td>
         <td><code class="bet-id-copy" title="Klick = ID kopieren">${esc(b.betId)}</code></td>
-        <td>${esc(b.game || '—')}</td>
+        <td class="bets-game">${kindTag}${esc(gameName || '—')}</td>
         <td>${esc(multi)}</td>
         <td>${amt}</td>
         <td>${pay}</td>
@@ -3874,7 +3905,8 @@ function wireBets() {
     'betsFilterDateFrom',
     'betsFilterDateTo',
     'betsFilterMinMulti',
-    'betsFilterMaxMulti'
+    'betsFilterMaxMulti',
+    'betsFilterKind'
   ].forEach((id) => {
     $(id)?.addEventListener('input', onFilterChange);
     $(id)?.addEventListener('change', onFilterChange);
@@ -3887,6 +3919,7 @@ function wireBets() {
     state.betsView.filterDateTo = '';
     state.betsView.filterMinMulti = '';
     state.betsView.filterMaxMulti = '';
+    state.betsView.filterKind = '';
     syncBetsFiltersToUi();
     renderBetsTable();
   });
@@ -4217,6 +4250,7 @@ async function validateAndOpenModAction(username, initialTab = 'mute') {
     setValidateButtonState(true);
     setUserActionsEnabled(true);
     syncModMessageMentions(canonical);
+    akteOnValidated(u);
     LiveChat.invalidateChatDom();
     renderChats({ forceFull: true });
     await openModAction(initialTab);
@@ -4363,6 +4397,69 @@ async function drainRhBetQueue() {
   }
 }
 
+/* Rang und Konto-Alter je User aus dem Live-Chat (seit App-Start), für Verdacht-Tabellen und Akte */
+const USER_META_MAX = 20000;
+const userMeta = new Map();
+
+function rememberUserMeta(name, flags, createdAt) {
+  const key = String(stripAt(name || '')).toLowerCase();
+  if (!key) return;
+  const prev = userMeta.get(key);
+  const created = createdAt ? (typeof createdAt === 'number' ? createdAt : Date.parse(createdAt)) : NaN;
+  if (!prev && !Array.isArray(flags) && !Number.isFinite(created)) return; // nichts bekannt → „–“ statt „kein Rang“
+  const entry = {
+    flags: Array.isArray(flags) ? flags : prev?.flags || [],
+    createdAt: Number.isFinite(created) ? created : prev?.createdAt ?? null
+  };
+  if (prev) userMeta.delete(key);
+  userMeta.set(key, entry);
+  if (userMeta.size > USER_META_MAX) userMeta.delete(userMeta.keys().next().value);
+}
+
+const rainRecv = new Map();
+function noteRainRecipients(names) {
+  for (const n of names || []) {
+    const key = String(stripAt(n || '')).toLowerCase();
+    if (!key) continue;
+    rainRecv.set(key, (rainRecv.get(key) || 0) + 1);
+  }
+  if (rainRecv.size > USER_META_MAX) rainRecv.delete(rainRecv.keys().next().value);
+}
+
+window.ModHubUserMeta = {
+  rainCount(name) {
+    const key = String(stripAt(name || '')).toLowerCase();
+    if (rainRecv.has(key)) return rainRecv.get(key);
+    return userMeta.has(key) ? 0 : null;
+  },
+  get(name) {
+    return userMeta.get(String(stripAt(name || '')).toLowerCase()) || null;
+  },
+  isRanked(name) {
+    const m = this.get(name);
+    if (!m) return null;
+    const f = window.RankBadges?.pickPrimaryFlag?.(m.flags);
+    return !!(typeof f === 'string' ? f : f?.flag);
+  },
+  rankHtml(name) {
+    const m = this.get(name);
+    if (!m) return '–';
+    if (!this.isRanked(name)) return '<span class="case-norank">kein</span>';
+    return window.RankBadges?.formatFlagsHtml?.(m.flags, esc) || '–';
+  },
+  age(name) {
+    const m = this.get(name);
+    return m?.createdAt ? akteAge(m.createdAt) || '–' : '–';
+  },
+  /** 'all' | 'none' (bekannt, ohne Rang) | 'ranked' (mit Rang) */
+  matchesRankFilter(name, filter) {
+    if (!filter || filter === 'all') return true;
+    const ranked = this.isRanked(name);
+    if (ranked == null) return false;
+    return filter === 'ranked' ? ranked : !ranked;
+  }
+};
+
 function ingestLiveMessageSync(m, { receivedAt, chatSource } = {}) {
   const line = parseChatLine(m.username, m.message, m.kind, m.timestamp);
   line.receivedAt = receivedAt ?? Date.now();
@@ -4375,6 +4472,7 @@ function ingestLiveMessageSync(m, { receivedAt, chatSource } = {}) {
   if (m.replyChatMessageId) line.replyChatMessageId = String(m.replyChatMessageId);
   resolveChatReply(line);
   rememberChatMessageById(line);
+  rememberUserMeta(line.username, m.flags, m.userCreatedAt);
   line.modMention = isTaggedForMod(line);
   pushChatLine(line);
 
@@ -4387,7 +4485,9 @@ function ingestLiveMessageSync(m, { receivedAt, chatSource } = {}) {
   }
 
   if (line.kind === 'rain') {
-    state.rains.unshift(buildRainIndexEntry(m, line));
+    const rainEntry = buildRainIndexEntry(m, line);
+    noteRainRecipients(rainEntry.recipients);
+    state.rains.unshift(rainEntry);
     if (state.rains.length > 50) state.rains.length = 50;
   }
 
@@ -4455,8 +4555,24 @@ function wireTabs() {
 function wireSideNav() {
   const nav = $('sideNav');
   if (!nav) return;
+  // Zuletzt offener Unterbereich pro Gruppe (Knopf-Element: echte Tabs und Zusatz-Pillen)
   const lastTabByGroup = {};
+  // true, solange eine Zusatz-Pille (Trivia, Spam/LQ …) den zugehörigen echten Tab klickt
+  let extraClick = false;
   const tabs = () => Array.from(document.querySelectorAll('.tabs .tab[data-group]'));
+
+  /** Zusatz-Pille: echten Tab öffnen, dann die Pille statt des Tabs markieren. */
+  const openViaExtra = (pill, tabId) => {
+    extraClick = true;
+    try {
+      document.querySelector(`.tabs .tab[data-tab="${tabId}"]`)?.click();
+    } finally {
+      extraClick = false;
+    }
+    document.querySelectorAll('.tabs .tab, .tabs .tab-extra').forEach((b) => b.classList.remove('active'));
+    pill.classList.add('active');
+    lastTabByGroup[pill.dataset.group] = pill;
+  };
 
   const setGroup = (group) => {
     if (!group) return;
@@ -4472,9 +4588,12 @@ function wireSideNav() {
   tabs().forEach((btn) => {
     btn.addEventListener('click', () => {
       const group = btn.dataset.group;
-      lastTabByGroup[group] = btn.dataset.tab;
-      $('tabTrivia')?.classList.remove('active');
       setGroup(group);
+      if (extraClick) return;
+      lastTabByGroup[group] = btn;
+      document.querySelectorAll('.tabs .tab-extra').forEach((b) => b.classList.remove('active'));
+      // „Auswertung“ direkt angeklickt (oder von anderem Code geöffnet): Friendlist zeigen
+      if (btn.dataset.tab === 'analyse') window.AnalysePanel?.showCase?.('friendlist');
     });
   });
 
@@ -4483,25 +4602,22 @@ function wireSideNav() {
       const group = item.dataset.nav;
       const remembered = lastTabByGroup[group];
       const target =
-        (remembered && document.querySelector(`.tabs .tab[data-tab="${remembered}"]`)) ||
+        (remembered && document.contains(remembered) && remembered) ||
         document.querySelector(`.tabs .tab[data-group="${group}"]`);
       if (target) target.click();
       else setGroup(group);
     });
   });
 
-  // Trivia liegt im Rollhunt-Bereich: Pille springt dorthin.
-  $('tabTrivia')?.addEventListener('click', () => {
-    document.querySelector('.tabs .tab[data-tab="rh"]')?.click();
-    $('tabTrivia')?.classList.add('active');
-    document.querySelector('.tabs .tab[data-tab="rh"]')?.classList.remove('active');
-    const box = document.querySelector('#panel-rh .rh-trivia');
-    if (box) {
-      box.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      box.classList.add('flash-target');
-      setTimeout(() => box.classList.remove('flash-target'), 1400);
-    }
+  // Verdacht: Spam/LQ, Bettler, Toxic, Weitere zeigen die Analyse in dieser Kategorie
+  document.querySelectorAll('.tabs .case-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      openViaExtra(pill, 'analyse');
+      window.AnalysePanel?.showCase?.(pill.dataset.case);
+    });
   });
+
+  // Trivia ist seit Redesign Schritt 2 ein eigener Tab (data-tab="trivia"), kein Sprung mehr nötig.
 
   // Zähler „Verdacht“ = Bot-Verdacht-Zähler
   const botCount = $('tabBotCount');
@@ -4576,6 +4692,436 @@ function renderHeaderUpdateChip(p) {
   } else {
     chip.classList.add('hidden');
   }
+}
+
+/* ───────────── Redesign Schritt 2: Radar (eine Liste) + User-Akte ───────────── */
+
+const RADAR_KINDS = {
+  flagged: { label: 'Auffällig', clear: 'btnClearFlagged' },
+  tag: { label: '@ Getaggt', clear: 'btnClearTagged' },
+  watch: { label: 'Watch', clear: 'btnClearWatch' },
+  rain: { label: 'Rain', clear: 'btnClearRains' }
+};
+
+function radarActiveKind() {
+  return document.querySelector('.radar-pill.active')?.dataset.radar || 'all';
+}
+
+function renderRadarAll(lists) {
+  const el = $('radarAllIndex');
+  if (!el) return;
+  const merged = [];
+  for (const [kind, items, onDbl] of lists) {
+    for (const it of items) merged.push({ kind, it, onDbl });
+  }
+  merged.sort((a, b) => (Number(b.it.idx) || 0) - (Number(a.it.idx) || 0));
+  const shown = merged.slice(0, 200);
+  setIndexCount('radarAllCount', merged.length);
+  if (!shown.length) {
+    el.innerHTML = '<div class="hint index-empty">Noch nichts im Radar. Auffällige Nachrichten, @-Erwähnungen, Watch-User und Rains landen hier.</div>';
+    return;
+  }
+  el.innerHTML = shown.map((m, i) => formatIndexItemHtml(m.it, i, RADAR_KINDS[m.kind]?.label || '', m.kind)).join('');
+  el.querySelectorAll('.index-item').forEach((node) => {
+    node.addEventListener('dblclick', () => {
+      const m = shown[Number(node.getAttribute('data-i'))];
+      if (m?.onDbl) m.onDbl(m.it);
+    });
+  });
+}
+
+function setRadarKind(kind) {
+  document.querySelectorAll('.radar-pill').forEach((p) => p.classList.toggle('active', p.dataset.radar === kind));
+  document.querySelectorAll('.radar-list').forEach((l) => l.classList.toggle('active', l.dataset.radarList === kind));
+  $('btnOpenWatchlist')?.classList.toggle('hidden', kind !== 'watch');
+}
+
+function wireRadar() {
+  document.querySelectorAll('.radar-pill').forEach((pill) => {
+    pill.addEventListener('click', () => setRadarKind(pill.dataset.radar));
+  });
+  $('btnRadarClear')?.addEventListener('click', () => {
+    const kind = radarActiveKind();
+    const ids = kind === 'all' ? Object.values(RADAR_KINDS).map((k) => k.clear) : [RADAR_KINDS[kind]?.clear];
+    ids.filter(Boolean).forEach((id) => $(id)?.click());
+  });
+}
+
+/* ── User-Akte ── */
+
+const AKTE_POLICY_PILLS = [
+  { violation: 'begging', label: 'Betteln' },
+  { violation: 'spam', label: 'Spam / Caps' },
+  { violation: 'low_quality', label: 'Low Quality' },
+  { violation: 'racism_hate', label: 'Toxic / Hate' },
+  { violation: 'other_casinos', label: 'Andere Casinos' },
+  { violation: 'wrong_language', label: 'Falsche Sprache' },
+  { violation: 'chat_bot', label: 'Chat Bot' }
+];
+
+const AKTE_HASH_CACHE_MS = 5 * 60 * 1000;
+
+function akteDate(value, withTime = false) {
+  if (!value) return '–';
+  const d = new Date(value);
+  if (!Number.isFinite(d.getTime())) return '–';
+  return d.toLocaleString('de-DE', withTime
+    ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+    : { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function akteAge(value) {
+  if (!value) return '';
+  const ms = Date.now() - new Date(value).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const days = Math.floor(ms / 86400000);
+  if (days < 1) return 'heute erstellt';
+  if (days < 60) return `${days} ${days === 1 ? 'Tag' : 'Tage'}`;
+  const months = Math.floor(days / 30.44);
+  if (months < 24) return `${months} Monate`;
+  const years = Math.floor(days / 365.25);
+  return `${years} Jahre`;
+}
+
+function aktePrimaryFlag(u) {
+  const flags = Array.isArray(u?.flags) ? u.flags : [];
+  const primary = window.RankBadges?.pickPrimaryFlag?.(flags);
+  const name = typeof primary === 'string' ? primary : primary?.flag;
+  if (!name) return null;
+  const entry = flags.find((f) => (f?.flag || '') === name) || null;
+  return { name, label: name.charAt(0).toUpperCase() + name.slice(1), since: entry?.createdAt || null };
+}
+
+function akteOffender() {
+  if (!state.validatedUser) return null;
+  const site = getActiveSite();
+  const entry = state.offenderIndex?.[site]?.get(window.RepeatOffenders?.keyOf(state.validatedUser));
+  return entry || null;
+}
+
+function switchAkteTab(tab) {
+  document.querySelectorAll('.akte-tab').forEach((b) => b.classList.toggle('active', b.dataset.akte === tab));
+  document.querySelectorAll('.akte-pane').forEach((p) => {
+    const on = p.dataset.aktePane === tab;
+    p.classList.toggle('active', on);
+    p.hidden = !on;
+  });
+  state.akteTab = tab;
+  if (tab === 'chat') renderAkteChat();
+  if (tab === 'beweise') loadAkteEvidence();
+  if (tab === 'verlauf') renderAkteVerlauf();
+  if (tab === 'konto') renderAkteKonto();
+}
+
+function akteReset() {
+  state.akte = null;
+  const placeholder = '<p class="hint">User prüfen.</p>';
+  if ($('akteChips')) $('akteChips').innerHTML = '';
+  for (const id of ['akteVerlauf', 'akteChat', 'akteKonto', 'akteEvidenceBody']) {
+    if ($(id)) $(id).innerHTML = placeholder;
+  }
+  renderAktePolicyHint();
+}
+
+function akteOnValidated(user) {
+  const u = user || {};
+  const akte = { user: u, name: state.validatedUser, muteList: null, muteListError: '', hash: null };
+  if (u.flags || u.createdAt) rememberUserMeta(akte.name, u.flags, u.createdAt);
+  state.akte = akte;
+  renderAkteChips();
+  renderAktePolicyHint();
+  switchAkteTab(state.akteTab || 'mod');
+  // Stake-Mute-Historie (nur lesen) für „Stufe n → Dauer“ und den Verlauf
+  modHub
+    .muteHistory(akte.name, { site: getActiveSite() })
+    .then((hist) => {
+      if (state.akte !== akte) return;
+      const list = hist?.ok ? hist.data?.user?.community?.muteList : null;
+      akte.muteList = Array.isArray(list) ? list : null;
+      akte.muteListError = akte.muteList ? '' : hist?.error || 'nicht verfügbar';
+      if (hist?.ok && hist.data?.user?.hashedIp) state.validatedUserHashedIp = hist.data.user.hashedIp;
+      renderAktePolicyHint();
+      if (state.akteTab === 'verlauf') renderAkteVerlauf();
+    })
+    .catch(() => {});
+  akteLoadHashGroup(akte);
+}
+
+async function akteHashGroups() {
+  const site = getActiveSite();
+  const cache = state.akteHashCache;
+  if (cache && cache.site === site && Date.now() - cache.at < AKTE_HASH_CACHE_MS) return cache.groups;
+  const res = await modHub.duplicateIps({ site });
+  const groups = res?.ok && Array.isArray(res.groups) ? res.groups : [];
+  state.akteHashCache = { site, at: Date.now(), groups };
+  return groups;
+}
+
+async function akteLoadHashGroup(akte) {
+  try {
+    const groups = await akteHashGroups();
+    if (state.akte !== akte) return;
+    const key = String(akte.name || '').toLowerCase();
+    const ip = state.validatedUserHashedIp || akte.user?.hashedIp || '';
+    const group =
+      groups.find((g) => (ip && g.ip === ip) || (g.users || []).some((x) => String(x?.name || x).toLowerCase() === key)) || null;
+    akte.hash = group
+      ? { count: group.users.length, users: group.users.map((x) => x?.name || x) }
+      : { count: ip ? 1 : 0, users: [] };
+    renderAkteChips();
+    if (state.akteTab === 'konto') renderAkteKonto();
+  } catch (_) {
+    /* Hash-Gruppe bleibt unbekannt */
+  }
+}
+
+function akteHashText(hash) {
+  if (!hash || !hash.count) return { text: '– (IP Hash noch nicht abgefragt)', cls: '' };
+  if (hash.count === 1) return { text: 'nur dieser Account', cls: '' };
+  if (hash.count <= 5) return { text: `${hash.count} Accounts · kleine Gruppe, Alt-Verdacht`, cls: 'akte-warn' };
+  return { text: `${hash.count} Accounts · vermutlich VPN oder geteilt, zählt nicht als Alt`, cls: 'akte-dim' };
+}
+
+function renderAkteChips() {
+  const el = $('akteChips');
+  if (!el) return;
+  const akte = state.akte;
+  if (!akte) {
+    el.innerHTML = '';
+    return;
+  }
+  const u = akte.user || {};
+  const chips = [];
+  const rank = aktePrimaryFlag(u);
+  if (rank) chips.push({ html: `${window.RankBadges?.formatFlagsHtml?.(u.flags, esc) || ''} ${esc(rank.label)}`, cls: 'akte-chip-rank' });
+  else chips.push({ html: 'kein Rang', cls: 'akte-chip-dim' });
+  const age = akteAge(u.createdAt);
+  if (age) chips.push({ html: `Konto: ${esc(age)}`, cls: /Tag|heute/.test(age) ? 'akte-chip-warn' : '' });
+  const info = akteOffender() ? window.RepeatOffenders.describe(akteOffender()) : null;
+  if (info?.count) chips.push({ html: `↺${info.count} gemutet`, cls: 'akte-chip-bad', title: info.title });
+  if (info?.warns) chips.push({ html: `W ${info.warns}× gewarnt`, cls: 'akte-chip-warn', title: info.title });
+  if (u.isMuted) chips.push({ html: 'gerade gemutet', cls: 'akte-chip-bad' });
+  if (isVeri2(akte.name)) chips.push({ html: '★ Veri2', cls: 'akte-chip-ok' });
+  if (isWatchedUser(akte.name)) chips.push({ html: '👁 Watch', cls: 'akte-chip-watch' });
+  if (u.isHighroller || u.isSportHighroller) chips.push({ html: 'Highroller', cls: '' });
+  if (u.isRainproof) chips.push({ html: 'Rainproof', cls: '' });
+  const key = String(akte.name || '').toLowerCase();
+  const flagged = (state.flagged || []).filter((f) => f.flagLabel && String(f.username || '').toLowerCase() === key);
+  if (flagged.length) chips.push({ html: `Auffällig: ${esc(flagged[0].flagLabel || '')}${flagged.length > 1 ? ` (+${flagged.length - 1})` : ''}`, cls: 'akte-chip-warn' });
+  if (akte.hash?.count > 1) chips.push({ html: `IP-Gruppe ${akte.hash.count}`, cls: akte.hash.count <= 5 ? 'akte-chip-warn' : 'akte-chip-dim' });
+  el.innerHTML = chips
+    .map((c) => `<span class="akte-chip ${c.cls}"${c.title ? ` title="${esc(c.title)}"` : ''}>${c.html}</span>`)
+    .join('');
+}
+
+function renderAktePolicyHint() {
+  const pills = $('aktePolicyPills');
+  const hint = $('aktePolicyHint');
+  const akte = state.akte;
+  if (pills && !pills.dataset.built) {
+    pills.innerHTML = AKTE_POLICY_PILLS.map((p) => {
+      const v = (Policy.VIOLATIONS || []).find((x) => x.id === p.violation);
+      const color = v ? Policy.POLICY_CATEGORIES[v.categoryId]?.color : '';
+      return `<button type="button" class="akte-pill" data-violation="${esc(p.violation)}"${color ? ` style="--pill-color:${color}"` : ''}>${esc(p.label)}</button>`;
+    }).join('');
+    pills.dataset.built = '1';
+  }
+  if (!hint) return;
+  if (!akte) {
+    hint.textContent = 'User prüfen, dann Verstoß wählen.';
+    return;
+  }
+  if (!akte.muteList) {
+    hint.textContent = akte.muteListError ? `Stake-Mute-Historie: ${akte.muteListError}. Dauer im Dialog prüfen.` : 'Lade Stake-Mute-Historie…';
+    return;
+  }
+  const parts = AKTE_POLICY_PILLS.slice(0, 4).map((p) => {
+    const v = (Policy.VIOLATIONS || []).find((x) => x.id === p.violation);
+    if (!v) return '';
+    const res = Policy.getMuteSuggestion(akte.muteList, [v.categoryId]);
+    const s = res.suggestions?.[0];
+    if (!s) return '';
+    return `${p.label}: Stufe ${s.strikes + 1} → ${Policy.minutesToLabel(s.minutes)}`;
+  });
+  hint.textContent = `${parts.filter(Boolean).join(' · ')} · ${akte.muteList.length} Mutes bei Stake`;
+}
+
+/** Für das Automute-Log: Vorschlag → Akte bzw. Mute-Dialog (mutet nie selbst, du bestätigst im Dialog). */
+window.ModHubAkte = {
+  open(name) {
+    const n = stripAt(String(name || '').trim());
+    if (!n) return;
+    document.querySelector('.tab[data-tab="hub"]')?.click();
+    $('validateUsername').value = n;
+    $('btnValidate')?.click();
+  },
+  async muteSuggest(name, violationId) {
+    const ok = await validateAndOpenModAction(name, 'mute');
+    if (!ok || !violationId) return ok;
+    const box = $('policyViolations')?.querySelector(`input[value="${CSS.escape(violationId)}"]`);
+    if (box && !box.checked) {
+      box.checked = true;
+      updatePolicySuggestion();
+    }
+    return true;
+  }
+};
+
+async function akteOpenPolicy(violationId) {
+  if (!state.validatedUserId) {
+    $('validateStatus').textContent = 'Zuerst User prüfen.';
+    return;
+  }
+  await openModAction('mute');
+  const box = $('policyViolations')?.querySelector(`input[value="${CSS.escape(violationId)}"]`);
+  if (box) {
+    box.checked = true;
+    updatePolicySuggestion();
+  }
+}
+
+function renderAkteVerlauf() {
+  const el = $('akteVerlauf');
+  if (!el) return;
+  const akte = state.akte;
+  if (!akte) {
+    el.innerHTML = '<p class="hint">User prüfen.</p>';
+    return;
+  }
+  const entry = akteOffender();
+  const info = entry ? window.RepeatOffenders.describe(entry) : null;
+  const own = [];
+  if (entry) {
+    for (const m of entry.mutes) own.push({ at: m.at, text: `Mute · ${m.reason || 'ohne Grund'}`, extra: m.period || '' });
+    for (const w of entry.warns) own.push({ at: w.at, text: `Warnung · ${w.reason || 'ohne Grund'}`, extra: '' });
+  }
+  own.sort((a, b) => (b.at || 0) - (a.at || 0));
+  const ownHtml = own.length
+    ? own
+        .map((r) => `<div class="akte-row"><span>${esc(akteDate(r.at, true))} · ${esc(r.text)}</span><span class="akte-row-extra">${esc(r.extra)}</span></div>`)
+        .join('')
+    : '<p class="hint">Noch keine (gezählt werden Mutes und Warnungen ab 0.4.105).</p>';
+  let stakeHtml;
+  if (akte.muteList) {
+    stakeHtml = akte.muteList.length
+      ? window.HistoryFormat?.formatStakeMuteHistoryTable?.(akte.muteList) || ''
+      : '<p class="hint">Keine Mutes bei Stake.</p>';
+  } else {
+    stakeHtml = `<p class="hint">${akte.muteListError ? `Nicht verfügbar: ${esc(akte.muteListError)}` : 'Lade…'}</p>`;
+  }
+  el.innerHTML = `
+    <div class="akte-stat-grid">
+      <div class="akte-stat"><span class="akte-label">Rückfall</span><strong>${info ? esc(info.badge) : '–'}</strong><span class="hint">${info ? esc(info.title.split('\n')[0]) : 'von dir nicht gemutet oder gewarnt'}</span></div>
+      <div class="akte-stat"><span class="akte-label">Stake-Mutes (alle Mods)</span><strong>${akte.muteList ? akte.muteList.length : '–'}</strong><span class="hint">laut Stake-Mute-Historie</span></div>
+    </div>
+    <span class="akte-label">Deine Mutes und Verwarnungen seit dem Update</span>
+    ${ownHtml}
+    <span class="akte-label">Stake-Mute-Historie</span>
+    <div class="akte-stake-hist">${stakeHtml}</div>`;
+}
+
+function renderAkteChat() {
+  const el = $('akteChat');
+  if (!el) return;
+  const akte = state.akte;
+  if (!akte) {
+    el.innerHTML = '<p class="hint">User prüfen.</p>';
+    return;
+  }
+  const key = String(akte.name || '').toLowerCase();
+  const lines = [];
+  for (let i = state.chatLines.length - 1; i >= 0 && lines.length < 40; i--) {
+    const l = state.chatLines[i];
+    if (String(l?.username || '').toLowerCase() === key) lines.push(l);
+  }
+  el.innerHTML = lines.length
+    ? lines
+        .map((l) => `<div class="akte-chat-line" data-uid="${esc(l.uid ?? '')}" title="Doppelklick = zur Stelle im Live-Chat"><span class="akte-chat-time">${esc(formatChatTime(l.receivedAt ?? l.ts))}</span> ${esc(l.message || '')}</div>`)
+        .join('')
+    : '<p class="hint">Seit dem App-Start nichts im Live-Chat geschrieben. „Stake-Verlauf laden“ zeigt die Nachrichten von Stake.</p>';
+}
+
+async function loadAkteEvidence() {
+  const akte = state.akte;
+  if (!akte || !window.MuteEvidence?.load) return;
+  await window.MuteEvidence.load({
+    username: akte.name,
+    site: getActiveSite(),
+    el: $('akteEvidenceBody'),
+    metaEl: $('akteEvidenceMeta')
+  });
+}
+
+function renderAkteKonto() {
+  const el = $('akteKonto');
+  if (!el) return;
+  const akte = state.akte;
+  if (!akte) {
+    el.innerHTML = '<p class="hint">User prüfen.</p>';
+    return;
+  }
+  const u = akte.user || {};
+  const rank = aktePrimaryFlag(u);
+  const st = u.statistic || null;
+  let wagered = '–';
+  if (st && st.betAmount != null) {
+    const usd = toUsd(st.betAmount, st.currency);
+    wagered = usd != null ? fmtUsd(usd) : `${st.betAmount} ${String(st.currency || '').toUpperCase()}`;
+  }
+  const lb = [
+    u.leaderboardDailyWageredRank ? `Tag Umsatz #${u.leaderboardDailyWageredRank}` : '',
+    u.leaderboardDailyProfitRank ? `Tag Profit #${u.leaderboardDailyProfitRank}` : '',
+    u.leaderboardWeeklyWageredRank ? `Woche Umsatz #${u.leaderboardWeeklyWageredRank}` : '',
+    u.leaderboardWeeklyProfitRank ? `Woche Profit #${u.leaderboardWeeklyProfitRank}` : ''
+  ].filter(Boolean);
+  const key = String(akte.name || '').toLowerCase();
+  const gaveRain = (state.rains || []).find((r) => String(r.username || '').toLowerCase() === key);
+  const hash = akteHashText(akte.hash);
+  const yesNo = (v) => (v == null ? '–' : v ? 'ja' : 'nein');
+  const rows = [
+    ['VIP-Rang', rank ? `${rank.label}${rank.since ? ` · seit ${akteDate(rank.since)}` : ''}` : 'kein Rang'],
+    ['Konto erstellt', u.createdAt ? `${akteDate(u.createdAt)} · ${akteAge(u.createdAt)}` : '–'],
+    ['Wetten / Umsatz', st ? `${st.bets ?? '–'} Wetten · ${wagered}` : '–'],
+    ['Highroller · Rainproof', `${yesNo('isHighroller' in u ? !!(u.isHighroller || u.isSportHighroller) : null)} · ${yesNo(u.isRainproof)}`],
+    ['Leaderboard', lb.length ? lb.join(' · ') : '–'],
+    ['Gerade gemutet', yesNo(u.isMuted)],
+    ['Letzter Rain-Empfang', u.community && 'lastRain' in u.community ? window.HistoryFormat?.formatLastRain?.(u.community.lastRain) || '–' : '–'],
+    ['Letzter Rain gegeben', gaveRain ? `${gaveRain.time}${gaveRain.totalLabel ? ` · ${gaveRain.totalLabel}` : ''} (seit App-Start)` : '– (seit App-Start keiner)'],
+    ['IP-Hash-Gruppe', hash.text, hash.cls]
+  ];
+  const others = akte.hash?.count > 1 ? akte.hash.users.filter((n) => String(n).toLowerCase() !== key).slice(0, 12) : [];
+  el.innerHTML = `${rows
+    .map(([k, v, cls]) => `<div class="akte-kv"><span class="akte-label">${esc(k)}</span><span class="${cls || ''}">${esc(v)}</span></div>`)
+    .join('')}
+    ${others.length ? `<p class="hint">Gleicher IP-Hash (HashIP_All.csv): ${others.map((n) => esc(n)).join(', ')}${akte.hash.users.length - 1 > others.length ? ' …' : ''}</p>` : ''}
+    <div class="row-inline akte-konto-actions">
+      <button type="button" id="btnAkteTips" class="sm"${state.validatedUserId ? '' : ' disabled'}>Spenden (Tips) laden</button>
+    </div>`;
+  $('btnAkteTips')?.addEventListener('click', () => openModAction('tips'));
+}
+
+function wireAkte() {
+  document.querySelectorAll('.akte-tab').forEach((btn) => btn.addEventListener('click', () => switchAkteTab(btn.dataset.akte)));
+  renderAktePolicyHint();
+  $('aktePolicyPills')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('.akte-pill');
+    if (pill) akteOpenPolicy(pill.dataset.violation);
+  });
+  $('btnAkteUnmute')?.addEventListener('click', () => $('btnPolicyUnmute')?.click());
+  $('btnAkteChatApi')?.addEventListener('click', () => openModAction('chat'));
+  $('akteChat')?.addEventListener('dblclick', (e) => {
+    const row = e.target.closest('.akte-chat-line');
+    if (row && row.dataset.uid !== '') scrollToLiveChatUid(Number(row.dataset.uid));
+  });
+  $('akteEvidenceBody')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.evidence-copy');
+    if (!btn) return;
+    const ok = await window.MuteEvidence?.copy(Number(btn.dataset.idx));
+    btn.textContent = ok ? '✓ Kopiert' : 'Kopieren fehlgeschlagen';
+    setTimeout(() => {
+      btn.textContent = '📋 Kopieren';
+    }, 1500);
+  });
 }
 
 function fillValidateUsernameFromChat(username) {
@@ -4805,6 +5351,7 @@ function wireHub() {
       setValidateButtonState(true);
       setUserActionsEnabled(true);
       syncModMessageMentions(canonical);
+      akteOnValidated(u);
     } else {
       state.validatedUser = '';
       state.validatedUserId = '';
@@ -4816,6 +5363,7 @@ function wireHub() {
       $('validateStatus').style.color = '';
       setValidateButtonState(false);
       setUserActionsEnabled(false);
+      akteReset();
     }
     LiveChat.invalidateChatDom();
     renderChats({ forceFull: true });
@@ -5721,6 +6269,8 @@ async function init() {
   initPolicyModal();
   wireTabs();
   wireSideNav();
+  wireRadar();
+  wireAkte();
   wireSiteTabs();
   wireHub();
   wireWatchlist();

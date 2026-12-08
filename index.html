@@ -48,143 +48,89 @@
   <div class="app-content">
   <nav class="tabs" aria-label="Unterbereiche">
     <button class="tab active" data-tab="hub" data-group="live">Live-Chat</button>
-    <button class="tab" data-tab="analyse" data-group="cases">Analyse</button>
-    <button class="tab" data-tab="bots" data-group="cases" title="User mit Bot-typischem Verhalten: fester Takt, gleiche Nachrichten, Satzlisten">Bot-Verdacht <span id="tabBotCount" class="tab-count tab-count-bot hidden">0</span></button>
+    <button class="tab" data-tab="bots" data-group="cases" title="User mit Bot-typischem Verhalten: fester Takt, gleiche Nachrichten, Satzlisten">Bots <span id="tabBotCount" class="tab-count tab-count-bot hidden">0</span></button>
+    <button type="button" class="tab-extra case-pill" data-case="spam" data-group="cases" title="Analyse: Spam / Low Quality">Spam / LQ <span class="tab-count" id="analyseEnfCountSpam">0</span></button>
+    <button type="button" class="tab-extra case-pill" data-case="begging" data-group="cases" title="Analyse: Bettler">Bettler <span class="tab-count" id="analyseEnfCountBegging">0</span></button>
+    <button type="button" class="tab-extra case-pill" data-case="toxic" data-group="cases" title="Analyse: Toxic">Toxic <span class="tab-count" id="analyseEnfCountToxic">0</span></button>
+    <button type="button" class="tab-extra case-pill" data-case="other" data-group="cases" title="Analyse: Grenzfälle, Multi-Account">Weitere <span class="tab-count" id="analyseEnfCountOther">0</span></button>
     <button class="tab" data-tab="watchlist" data-group="cases">Watchlist <span id="tabWatchCount" class="tab-count hidden">0</span></button>
+    <button class="tab" data-tab="analyse" data-group="cases" title="Analyse: Friendlist-Kandidaten (Auswertung)">Auswertung</button>
     <button class="tab" data-tab="automute" data-group="auto">Automute</button>
     <button class="tab" data-tab="automsg" data-group="auto">Automsg</button>
     <button class="tab" data-tab="rh" data-group="events">Rollhunt</button>
-    <button type="button" class="tab-extra" id="tabTrivia" data-group="events" title="Trivia liegt im Rollhunt-Bereich (rechte Spalte)">Trivia</button>
+    <button class="tab" data-tab="trivia" data-group="events" id="tabTrivia">Trivia</button>
     <button class="tab" data-tab="wetten" data-group="events">Wetten</button>
     <button class="tab" data-tab="settings" data-group="settings">Einstellungen</button>
   </nav>
 
   <main class="tab-panels">
     <section id="panel-hub" class="panel-view active">
-      <div class="hub-toolbar row-inline">
-        <button type="button" id="btnShowBrowser" class="sm">Browser anzeigen</button>
-        <button type="button" id="btnAllMsg" class="sm">Allmsg</button>
-        <button type="button" id="btnUndoMark" class="sm">Undo mark</button>
-        <button type="button" id="btnAltCheck" class="sm">Alt-Check IP</button>
-        <label class="check-inline"><input type="checkbox" id="autoscroll" checked /> Autoscroll</label>
-      </div>
       <div class="hub-layout">
         <div class="hub-left">
-          <div class="panel-head">
-            <div class="panel-head-left">
-              <h2>Live Chat</h2>
-              <time id="hubClock" class="hub-clock" datetime="">--:--:--</time>
-            </div>
-            <div class="panel-head-actions">
-              <label class="check-inline hub-chat-opt" title="Feste Farbe pro Username">
-                <input type="checkbox" id="colorChat" checked /> Colour Chat
-              </label>
-              <label class="check-inline hub-chat-opt" title="VIP-Rank neben dem Namen (Bilder aus HAR oder Kurz-Chip)">
-                <input type="checkbox" id="showVipRankBadges" checked /> VIP Badges
-              </label>
-              <label class="check-inline hub-chat-opt" title="Rückfall-Radar: ↺N = so oft von dir gemutet, W = gewarnt (nur Mutes ab Version 0.4.105, alte zählen nicht). Rot = gerade aus dem Mute zurück (48 h). Maus drauf = letzte Mutes.">
-                <input type="checkbox" id="showRepeatOffenders" checked /> Rückfall
-              </label>
-              <div class="hub-font-size" title="Schriftgröße Live-Chat">
-                <button type="button" id="btnLiveChatFontDown" class="sm hub-font-btn" aria-label="Schrift kleiner">−</button>
-                <span id="liveChatFontSizeLabel" class="hub-font-label">13px</span>
-                <button type="button" id="btnLiveChatFontUp" class="sm hub-font-btn" aria-label="Schrift größer">+</button>
+          <div class="panel live-card">
+            <div class="panel-head live-head">
+              <div class="panel-head-left">
+                <h2>Live-Chat</h2>
+                <time id="hubClock" class="hub-clock" datetime="">--:--:--</time>
               </div>
-              <label class="hub-chat-filter" title="Nur Zeilen mit Keyword (Username oder Nachricht)">
-                <input type="search" id="liveChatFilter" placeholder="Filter User/Text…" autocomplete="off" spellcheck="false" />
-              </label>
-              <span id="liveChatFilterStatus" class="hub-chat-filter-status hidden" aria-live="polite"></span>
-              <button type="button" id="btnClearLive" class="sm">Clear</button>
-            </div>
-          </div>
-          <div class="live-chat-wrap">
-            <div id="liveChat" class="chat-box chat-box-live"></div>
-            <div id="rhLiveBox" class="rh-live-box hidden" aria-live="polite">
-              <div id="rhLiveBoxHead" class="rh-live-box-head" title="Ziehen = verschieben · Doppelklick = zurück nach unten rechts">
-                <span class="rh-live-box-dot" aria-hidden="true"></span>
-                <span id="rhLiveBoxTitle" class="rh-live-box-title">Rollhunt aktiv</span>
-                <button type="button" id="rhLiveBoxToggle" class="rh-live-box-toggle" title="Ein-/Ausklappen">▾</button>
+              <div class="panel-head-actions">
+                <label class="hub-chat-filter" title="Nur Zeilen mit Keyword (Username oder Nachricht)">
+                  <input type="search" id="liveChatFilter" placeholder="Filter User/Text…" autocomplete="off" spellcheck="false" />
+                </label>
+                <span id="liveChatFilterStatus" class="hub-chat-filter-status hidden" aria-live="polite"></span>
+                <details class="hub-menu">
+                  <summary>Ansicht ▾</summary>
+                  <div class="hub-menu-pop">
+                    <label class="check-inline hub-chat-opt" title="Feste Farbe pro Username">
+                      <input type="checkbox" id="colorChat" checked /> Colour Chat
+                    </label>
+                    <label class="check-inline hub-chat-opt" title="VIP-Rank neben dem Namen (Bilder aus HAR oder Kurz-Chip)">
+                      <input type="checkbox" id="showVipRankBadges" checked /> VIP Badges
+                    </label>
+                    <label class="check-inline hub-chat-opt" title="Rückfall-Radar: ↺N = so oft von dir gemutet, W = gewarnt (nur Mutes ab Version 0.4.105, alte zählen nicht). Rot = gerade aus dem Mute zurück (48 h). Maus drauf = letzte Mutes.">
+                      <input type="checkbox" id="showRepeatOffenders" checked /> Rückfall
+                    </label>
+                    <label class="check-inline"><input type="checkbox" id="autoscroll" checked /> Autoscroll</label>
+                    <div class="hub-font-size" title="Schriftgröße Live-Chat">
+                      <span class="hub-menu-label">Schrift</span>
+                      <button type="button" id="btnLiveChatFontDown" class="sm hub-font-btn" aria-label="Schrift kleiner">−</button>
+                      <span id="liveChatFontSizeLabel" class="hub-font-label">13px</span>
+                      <button type="button" id="btnLiveChatFontUp" class="sm hub-font-btn" aria-label="Schrift größer">+</button>
+                    </div>
+                  </div>
+                </details>
+                <details class="hub-menu">
+                  <summary>Werkzeuge ▾</summary>
+                  <div class="hub-menu-pop hub-toolbar">
+                    <button type="button" id="btnShowBrowser" class="sm">Browser anzeigen</button>
+                    <button type="button" id="btnAllMsg" class="sm">Allmsg</button>
+                    <button type="button" id="btnUndoMark" class="sm">Undo mark</button>
+                    <button type="button" id="btnAltCheck" class="sm">Alt-Check IP</button>
+                    <button type="button" id="btnClearLive" class="sm">Chat leeren</button>
+                  </div>
+                </details>
               </div>
-              <div id="rhLiveBoxBody" class="rh-live-box-body"></div>
             </div>
-          </div>
-          <div class="hub-subcols">
-            <div class="subcol">
-              <div class="subcol-head">
-                <h4 class="subcol-title" title="Wer dich @ erwähnt hat · Doppelklick = Live-Scroll oder API-Chat-Historie">Tagged <span id="tagIndexCount" class="subcol-count">0</span></h4>
-                <button type="button" id="btnClearTagged" class="sm" title="Tagged-Liste leeren">Clear</button>
-              </div>
-              <div id="tagIndex" class="index-list"></div>
-            </div>
-            <div class="subcol">
-              <div class="subcol-head">
-                <h4 class="subcol-title">Rains <span id="rainIndexCount" class="subcol-count">0</span></h4>
-                <button type="button" id="btnClearRains" class="sm" title="Rain-Liste leeren">Clear</button>
-              </div>
-              <div id="rainIndex" class="index-list"></div>
-            </div>
-            <div class="subcol">
-              <div class="subcol-head">
-                <h4 class="subcol-title" title="Live-Heuristik — Doppelklick öffnet API-Chat-Historie">Auffällig <span id="flaggedIndexCount" class="subcol-count">0</span></h4>
-                <button type="button" id="btnClearFlagged" class="sm" title="Auffälligkeiten-Liste leeren">Clear</button>
-              </div>
-              <div id="flaggedIndex" class="index-list"></div>
-            </div>
-            <div class="subcol subcol-watch">
-              <div class="subcol-head">
-                <h4 class="subcol-title" title="Nur neue Nachrichten von Usern auf deiner Watchlist · Doppelklick = Live-Scroll · Verwalten im Tab „Watchlist“">
-                  <span class="subcol-eye">👁</span> Watch <span id="watchIndexCount" class="subcol-count">0</span>
-                </h4>
-                <div class="subcol-head-actions">
-                  <button type="button" id="btnOpenWatchlist" class="sm" title="Watchlist verwalten (User entfernen)">Liste</button>
-                  <button type="button" id="btnClearWatch" class="sm" title="Watch-Nachrichten leeren (Watchlist bleibt)">Clear</button>
+            <div class="live-chat-wrap">
+              <div id="liveChat" class="chat-box chat-box-live"></div>
+              <div id="rhLiveBox" class="rh-live-box hidden" aria-live="polite">
+                <div id="rhLiveBoxHead" class="rh-live-box-head" title="Ziehen = verschieben · Doppelklick = zurück nach unten rechts">
+                  <span class="rh-live-box-dot" aria-hidden="true"></span>
+                  <span id="rhLiveBoxTitle" class="rh-live-box-title">Rollhunt aktiv</span>
+                  <button type="button" id="rhLiveBoxToggle" class="rh-live-box-toggle" title="Ein-/Ausklappen">▾</button>
                 </div>
+                <div id="rhLiveBoxBody" class="rh-live-box-body"></div>
               </div>
-              <div id="watchIndex" class="index-list index-list-watch"></div>
             </div>
-          </div>
-        </div>
-        <div class="hub-right">
-          <div class="panel compact hub-mod-panel">
-            <div class="hub-mod-grid">
-              <h3 class="span-all">Mod</h3>
-              <div class="span-all hub-validate-row">
-                <input id="validateUsername" type="text" placeholder="Username" />
-                <button type="button" id="btnValidate" class="primary sm">Validate</button>
+            <div class="hub-compose">
+              <div class="hub-compose-tools">
+                <label class="compact-label hub-compose-bp">Chat-Vorlage <select id="cbChatBlueprints"><option value="">—</option></select></label>
+                <button type="button" id="btnAddChatBp" class="sm">+ Chat BP</button>
+                <span class="hint">@ = Name vervollständigen · max. 160 Zeichen · Enter = Senden</span>
               </div>
-              <p id="validateStatus" class="status-line span-all">—</p>
-              <button type="button" id="btnModAction" class="primary hub-mod-action-btn span-all" disabled>Mod Action</button>
-              <div class="btn-grid span-all hub-action-grid">
-                <button type="button" id="btnWarn" disabled>Warn</button>
-                <button type="button" id="btnUserHash" disabled>IP Hash</button>
-                <button type="button" id="btnAddVeri2" disabled>Veri2</button>
-                <button type="button" id="btnChatHistory" disabled title="API-Chat-Historie des validierten Users">History</button>
-                <button type="button" id="btnWatchUser" class="hub-watch-btn" disabled title="User beobachten: neue Nachrichten landen in der Watch-Box unten im Hub">👁 Watch</button>
-                <button type="button" id="btnMutedList" disabled title="Lokal gemutete User (Liste)">Muted</button>
-                <button type="button" id="btnWarnedList" disabled title="Lokal gewarnte User (Liste)">Warned</button>
-              </div>
-              <label class="compact-label">Mute-Zeit <select id="mutePeriod"></select></label>
-              <label class="compact-label">Mute-BP <select id="cbMuteBlueprints"><option value="">—</option></select></label>
-              <label class="compact-label span-all hub-msg-row">
-                <span class="hub-msg-label">Mute-Text</span>
-                <div class="hub-msg-input-row">
-                  <input id="muteMessage" type="text" />
-                  <button type="button" id="btnSendMute" class="primary sm" disabled title="Mute-Text in den Chat senden">Senden</button>
-                </div>
-              </label>
-              <label class="compact-label">Warn-BP <select id="cbWarnBlueprints"><option value="">—</option></select></label>
-              <label class="compact-label span-all hub-msg-row">
-                <span class="hub-msg-label">Warn-Text</span>
-                <div class="hub-msg-input-row">
-                  <input id="warnMessage" type="text" />
-                  <button type="button" id="btnSendWarn" class="primary sm" disabled title="Warn-Text in den Chat senden">Senden</button>
-                </div>
-              </label>
-              <label class="compact-label">Chat-BP <select id="cbChatBlueprints"><option value="">—</option></select></label>
-              <label class="compact-label span-all hub-msg-row hub-msg-row--chat">
-                <span class="hub-msg-label">Chat-Text <span class="hint">(max. 160, Enter = Senden)</span></span>
+              <label class="compact-label hub-msg-row hub-msg-row--chat">
                 <div class="hub-msg-input-row hub-msg-input-row--chat">
-                  <textarea id="chatMessage" rows="3" maxlength="160" placeholder="Chat-Nachricht…"></textarea>
+                  <textarea id="chatMessage" rows="2" maxlength="160" placeholder="Nachricht in den Chat…" aria-label="Chat-Nachricht"></textarea>
                   <div class="hub-chat-side-actions">
                     <button type="button" id="btnEmotePicker" class="sm hub-emote-btn" title="Emotes einfügen">😀</button>
                     <button type="button" id="btnSendChat" class="primary sm" disabled title="Chat-Text senden (Enter)">Senden</button>
@@ -194,14 +140,120 @@
                 <div id="emoteAutocomplete" class="emote-autocomplete hidden" role="listbox" aria-label="Emote-Vervollständigung"></div>
                 <div id="mentionAutocomplete" class="mention-autocomplete hidden" role="listbox" aria-label="User erwähnen"></div>
               </label>
-              <div class="span-all row-inline hub-bp-row">
-                <button type="button" id="btnAddMuteBp" class="sm">+ Mute BP</button>
-                <button type="button" id="btnAddWarnBp" class="sm">+ Warn BP</button>
-                <button type="button" id="btnAddChatBp" class="sm">+ Chat BP</button>
-              </div>
+            </div>
+          </div>
+          <div class="panel radar-card" id="radarCard">
+            <div class="radar-head">
+              <h3>Radar</h3>
+              <span class="hint">eine Liste statt vier Kästen · Doppelklick springt zur Stelle im Chat</span>
+              <span class="radar-head-actions">
+                <button type="button" id="btnOpenWatchlist" class="sm hidden" title="Watchlist verwalten (User entfernen)">Watchlist</button>
+                <button type="button" id="btnRadarClear" class="sm" title="Angezeigte Liste leeren">Liste leeren</button>
+              </span>
+            </div>
+            <div class="radar-pills" role="tablist" aria-label="Radar">
+              <button type="button" class="radar-pill active" data-radar="all" role="tab">Alle <span id="radarAllCount" class="subcol-count">0</span></button>
+              <button type="button" class="radar-pill" data-radar="flagged" role="tab" title="Live-Heuristik · Doppelklick öffnet API-Chat-Historie">Auffällig <span id="flaggedIndexCount" class="subcol-count">0</span></button>
+              <button type="button" class="radar-pill" data-radar="tag" role="tab" title="Wer dich @ erwähnt hat · Doppelklick = Live-Scroll oder API-Chat-Historie">@ Getaggt <span id="tagIndexCount" class="subcol-count">0</span></button>
+              <button type="button" class="radar-pill" data-radar="watch" role="tab" title="Nur neue Nachrichten von Usern auf deiner Watchlist · Verwalten unter Verdacht → Watchlist">👁 Watch <span id="watchIndexCount" class="subcol-count">0</span></button>
+              <button type="button" class="radar-pill" data-radar="rain" role="tab">Rains <span id="rainIndexCount" class="subcol-count">0</span></button>
+            </div>
+            <div class="radar-lists">
+              <div id="radarAllIndex" class="index-list radar-list active" data-radar-list="all"></div>
+              <div id="flaggedIndex" class="index-list radar-list" data-radar-list="flagged"></div>
+              <div id="tagIndex" class="index-list radar-list" data-radar-list="tag"></div>
+              <div id="watchIndex" class="index-list index-list-watch radar-list" data-radar-list="watch"></div>
+              <div id="rainIndex" class="index-list radar-list" data-radar-list="rain"></div>
+            </div>
+            <div class="hidden">
+              <button type="button" id="btnClearTagged" class="sm">Clear</button>
+              <button type="button" id="btnClearRains" class="sm">Clear</button>
+              <button type="button" id="btnClearFlagged" class="sm">Clear</button>
+              <button type="button" id="btnClearWatch" class="sm">Clear</button>
             </div>
           </div>
         </div>
+        <aside class="hub-right panel akte" id="userAkte" aria-label="User-Akte">
+          <div class="akte-head">
+            <h2>User-Akte</h2>
+          </div>
+          <div class="hub-validate-row">
+            <input id="validateUsername" type="text" placeholder="Username" aria-label="Username" />
+            <button type="button" id="btnValidate" class="primary sm">Prüfen</button>
+          </div>
+          <p id="validateStatus" class="status-line">—</p>
+          <div id="akteChips" class="akte-chips"></div>
+          <div class="akte-tabs" role="tablist" aria-label="Akte">
+            <button type="button" class="akte-tab active" data-akte="mod" role="tab">Moderieren</button>
+            <button type="button" class="akte-tab" data-akte="verlauf" role="tab">Verlauf</button>
+            <button type="button" class="akte-tab" data-akte="chat" role="tab">Nachrichten</button>
+            <button type="button" class="akte-tab" data-akte="beweise" role="tab">Beweise</button>
+            <button type="button" class="akte-tab" data-akte="konto" role="tab">Konto</button>
+          </div>
+          <div class="akte-body">
+            <div class="akte-pane active" data-akte-pane="mod">
+              <div class="akte-policy">
+                <span class="akte-label">Verstoß (Mute-Timer 2026, Stufe zählt pro Kategorie)</span>
+                <div id="aktePolicyPills" class="akte-pills"></div>
+                <p id="aktePolicyHint" class="hint akte-policy-hint">User prüfen, dann Verstoß wählen.</p>
+              </div>
+              <div class="akte-actions">
+                <button type="button" id="btnModAction" class="primary hub-mod-action-btn" disabled>Muten …</button>
+                <button type="button" id="btnWarn" disabled>Warnen</button>
+                <button type="button" id="btnWatchUser" class="hub-watch-btn" disabled title="User beobachten: neue Nachrichten landen im Radar unter Watch">👁 Watch</button>
+                <button type="button" id="btnAddVeri2" disabled>Veri2</button>
+              </div>
+              <div class="akte-actions akte-actions-sub">
+                <button type="button" id="btnUserHash" class="sm" disabled>IP Hash</button>
+                <button type="button" id="btnChatHistory" class="sm" disabled title="API-Chat-Historie des geprüften Users">History</button>
+                <button type="button" id="btnMutedList" class="sm" disabled title="Lokal gemutete User (Liste)">Muted-Liste</button>
+                <button type="button" id="btnWarnedList" class="sm" disabled title="Lokal gewarnte User (Liste)">Warned-Liste</button>
+                <button type="button" id="btnAkteUnmute" class="sm" disabled title="Stummschaltung des geprüften Users aufheben">Stummschaltung aufheben</button>
+              </div>
+              <div class="hub-mod-grid">
+                <label class="compact-label">Mute-Zeit <select id="mutePeriod"></select></label>
+                <label class="compact-label">Mute-Vorlage <select id="cbMuteBlueprints"><option value="">—</option></select></label>
+                <label class="compact-label span-all hub-msg-row">
+                  <span class="hub-msg-label">Mute-Text</span>
+                  <div class="hub-msg-input-row">
+                    <input id="muteMessage" type="text" />
+                    <button type="button" id="btnSendMute" class="primary sm" disabled title="Mute-Text in den Chat senden">Senden</button>
+                  </div>
+                </label>
+                <label class="compact-label span-all">Warn-Vorlage <select id="cbWarnBlueprints"><option value="">—</option></select></label>
+                <label class="compact-label span-all hub-msg-row">
+                  <span class="hub-msg-label">Warn-Text</span>
+                  <div class="hub-msg-input-row">
+                    <input id="warnMessage" type="text" />
+                    <button type="button" id="btnSendWarn" class="primary sm" disabled title="Warn-Text in den Chat senden">Senden</button>
+                  </div>
+                </label>
+                <div class="span-all row-inline hub-bp-row">
+                  <button type="button" id="btnAddMuteBp" class="sm">+ Mute BP</button>
+                  <button type="button" id="btnAddWarnBp" class="sm">+ Warn BP</button>
+                </div>
+              </div>
+              <p class="hint">„Muten …“ öffnet den Mute-Dialog mit Verstößen, Dauer-Vorschlag und Stake-Historie. Mute- und Warn-Text kommen aus der Vorlage und lassen sich vor dem Senden ändern. „Chat Bot“ nur bei 100 % Nachweis, sonst Low Quality.</p>
+            </div>
+            <div class="akte-pane" data-akte-pane="verlauf" hidden>
+              <div id="akteVerlauf" class="akte-verlauf"><p class="hint">User prüfen.</p></div>
+            </div>
+            <div class="akte-pane" data-akte-pane="chat" hidden>
+              <div class="akte-pane-head">
+                <span class="hint">Letzte Nachrichten im Live-Chat (seit App-Start)</span>
+                <button type="button" id="btnAkteChatApi" class="sm" disabled>Stake-Verlauf laden</button>
+              </div>
+              <div id="akteChat" class="akte-chat"><p class="hint">User prüfen.</p></div>
+            </div>
+            <div class="akte-pane" data-akte-pane="beweise" hidden>
+              <div class="akte-pane-head"><span id="akteEvidenceMeta" class="hint">Automatisch gesichert bei Mute und Warnung (ab 0.4.105)</span></div>
+              <div id="akteEvidenceBody" class="akte-evidence evidence-body"><p class="hint">User prüfen.</p></div>
+            </div>
+            <div class="akte-pane" data-akte-pane="konto" hidden>
+              <div id="akteKonto" class="akte-konto"><p class="hint">User prüfen.</p></div>
+            </div>
+          </div>
+        </aside>
       </div>
     </section>
 
@@ -264,7 +316,9 @@
             <p id="rhPlacePreview" class="hint rh-place-preview"></p>
           </div>
           <p id="rhRecordStatus" class="status-line">Session inaktiv</p>
-          <div class="rh-bp-block">
+        </div>
+        <div class="rh-chatcol panel">
+          <div class="rh-bp-block rh-bp-col">
             <h4>RH Chat <span id="rhChatSessionLabel" class="hint rh-chat-session-label"></span></h4>
             <label class="compact-label rh-bp-template-label">Vorlage (optional)
               <select id="cbRhBlueprints"><option value="">— Blueprint laden —</option></select>
@@ -292,28 +346,12 @@
             </div>
             <p id="rhAutopostStatus" class="hint rh-autopost-status">Autopost aus</p>
           </div>
-        </div>
-        <div class="rh-trivia panel">
-          <h2>Trivia</h2>
-          <label class="compact-label">Lösungswort
-            <input id="rhTriviaSolution" type="text" autocomplete="off" placeholder="Antwort…" />
-          </label>
-          <div class="row-inline rh-trivia-actions">
-            <button type="button" id="btnRhTriviaStart" class="primary sm">Start</button>
-            <button type="button" id="btnRhTriviaStop" class="sm" disabled>Stop</button>
-            <button type="button" id="btnRhTriviaClear" class="sm">Clear</button>
-          </div>
-          <p id="rhTriviaStatus" class="status-line hint">Inaktiv</p>
-          <div class="rh-trivia-log-wrap">
-            <div class="panel-head"><h3 id="rhTriviaLogTitle">Lösungen</h3></div>
-            <div id="rhTriviaLog" class="chat-box chat-box-rh-trivia bet-log"></div>
-          </div>
-        </div>
-        <div class="rh-stack pane">
-          <section class="rh-pane-section">
+          <section class="rh-pane-section rh-live-section">
             <div class="panel-head"><h3>Live Chat (RH)</h3></div>
             <div id="rhLiveChat" class="chat-box chat-box-rh-chat"></div>
           </section>
+        </div>
+        <div class="rh-stack pane">
           <section id="rhCrashLiveSection" class="rh-pane-section rh-crash-live-section hidden">
             <div class="panel-head">
               <h3>Crash Live</h3>
@@ -333,6 +371,28 @@
       </div>
     </section>
 
+    <section id="panel-trivia" class="panel-view">
+      <div class="trivia-layout">
+        <div class="rh-trivia panel trivia-card">
+          <h2>Trivia</h2>
+          <p class="hint">Lösungswort eintragen und starten: Jede Chat-Nachricht mit dem Wort landet unten, die erste ist der Gewinner. Läuft im Hintergrund weiter, auch wenn du den Tab wechselst.</p>
+          <label class="compact-label">Lösungswort
+            <input id="rhTriviaSolution" type="text" autocomplete="off" placeholder="Antwort…" />
+          </label>
+          <div class="row-inline rh-trivia-actions">
+            <button type="button" id="btnRhTriviaStart" class="primary sm">Start</button>
+            <button type="button" id="btnRhTriviaStop" class="sm" disabled>Stop</button>
+            <button type="button" id="btnRhTriviaClear" class="sm">Clear</button>
+          </div>
+          <p id="rhTriviaStatus" class="status-line hint">Inaktiv</p>
+          <div class="rh-trivia-log-wrap">
+            <div class="panel-head"><h3 id="rhTriviaLogTitle">Lösungen</h3></div>
+            <div id="rhTriviaLog" class="chat-box chat-box-rh-trivia bet-log"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="panel-wetten" class="panel-view">
       <div class="wetten-layout panel">
         <div class="panel-head">
@@ -344,7 +404,14 @@
           </div>
         </div>
         <p id="betsStatus" class="status-line hint">Erkannte Bet-IDs — gespeichert in <code>Datengrube/</code></p>
-        <div class="bets-filters grid-2">
+        <div class="bets-filters">
+          <label>Art
+            <select id="betsFilterKind">
+              <option value="">alle</option>
+              <option value="casino">Casino</option>
+              <option value="sport">Sport</option>
+            </select>
+          </label>
           <label>Datum von <input type="date" id="betsFilterDateFrom" /></label>
           <label>Datum bis <input type="date" id="betsFilterDateTo" /></label>
           <label>User <input type="text" id="betsFilterUser" placeholder="@name" autocomplete="off" /></label>
@@ -362,7 +429,7 @@
                 <th class="bets-sort" data-sort="time" title="Sortieren">Zeit</th>
                 <th class="bets-sort" data-sort="user" title="Sortieren">User</th>
                 <th>Bet-ID</th>
-                <th class="bets-sort" data-sort="game" title="Sortieren">Spiel</th>
+                <th class="bets-sort" data-sort="game" title="Sortieren">Spiel / Wette</th>
                 <th class="bets-sort" data-sort="multi" title="Sortieren">Multi</th>
                 <th class="bets-sort" data-sort="amount" title="Sortieren">Einsatz <span class="th-sub">(USD)</span></th>
                 <th class="bets-sort" data-sort="payout" title="Sortieren">Auszahlung <span class="th-sub">(USD)</span></th>
@@ -379,11 +446,23 @@
 
     <section id="panel-automsg" class="panel-view">
       <div class="panel automsg-panel">
-        <h2>Automsg / Regelpost</h2>
-        <p class="hint">Automsg läuft im stake.com-Chat.</p>
-        <p class="hint">Eigene Chat-Texte anlegen, manuell senden (▶), Autopost (⚙) oder Text bearbeiten (✎).</p>
+        <div class="automsg-head">
+          <h2>Automsg / Regelpost</h2>
+          <p class="hint">Läuft im stake.com-Chat. <strong>Senden</strong> = einmal jetzt · <strong>Autopost</strong> = im Intervall · <strong>Bearbeiten</strong> = Titel und Text.</p>
+        </div>
+        <div class="automsg-grid">
+        <div class="automsg-main">
+        <div class="automsg-toolbar">
+          <button type="button" id="btnAddAutoMsg" class="automsg-btn-create">+ Neue Automsg</button>
+          <span id="automsgStatus" class="status-line">—</span>
+        </div>
 
-        <div class="panel compact automsg-notify-panel">
+        <div id="automsgList" class="automsg-list">
+          <p class="hint automsg-empty">Noch keine Automsg — blauen Button nutzen.</p>
+        </div>
+        </div>
+
+        <aside class="panel compact automsg-notify-panel">
           <h3>Markierung im Chat (@Mod)</h3>
           <div class="row-inline automsg-notify-row">
             <label class="check"><input type="checkbox" id="mentionNotifyEnabled" checked /> Ton bei Erwähnung</label>
@@ -396,15 +475,7 @@
             <input id="mentionAliases" type="text" autocomplete="off" placeholder="swaq, swq" />
           </label>
           <p class="hint">Ton + Tagged-Box bei <code>@Login</code> und Aliasen (<code>@swaq</code> oder <code>swaq</code> im Text).</p>
-        </div>
-
-        <div class="automsg-toolbar">
-          <button type="button" id="btnAddAutoMsg" class="automsg-btn-create">+ Neue Automsg</button>
-          <span id="automsgStatus" class="status-line">—</span>
-        </div>
-
-        <div id="automsgList" class="automsg-list">
-          <p class="hint automsg-empty">Noch keine Automsg — blauen Button nutzen.</p>
+        </aside>
         </div>
       </div>
     </section>
@@ -421,7 +492,7 @@
               <span id="automuteTabStatus" class="status-line">—</span>
             </div>
           </div>
-          <p class="hint automute-header-hint">Regeln gelten für den stake.com-Chat. Dry-Run loggt nur — ohne Dry-Run wird wirklich gemuted.</p>
+          <p class="hint automute-header-hint">Regeln gelten für den stake.com-Chat. <strong>Dry-Run</strong> loggt nur, ohne Dry-Run wird wirklich gemutet. Erkennungen (Betteln, Toxic, Werbung) sind nur <strong>Vorschläge</strong>: Muten entscheidest du rechts.</p>
         </header>
 
         <div class="automute-body">
@@ -429,6 +500,7 @@
             <div class="automute-toolbar">
               <button type="button" id="btnAddAutomuteRule" class="automute-btn-create">+ Neue Regel</button>
               <button type="button" id="btnAutomuteResetDefaults" class="sm">Standard-Regeln</button>
+              <span id="automuteRuleCount" class="hint automute-rule-count"></span>
             </div>
             <div id="automuteRuleList" class="automute-list"></div>
           </div>
@@ -438,7 +510,13 @@
               <h3>Letzte Automutes</h3>
               <button type="button" id="btnAutomuteRefreshRecent" class="sm" title="Aktualisieren">↻</button>
             </div>
-            <p class="hint automute-recent-hint">Nachricht + Mute-Dauer · auch in <code>Automute_Log.csv</code></p>
+            <div class="automute-recent-filters" id="automuteRecentFilters" role="tablist">
+              <button type="button" class="automute-filter active" data-filter="all">Alle <span data-count="all">0</span></button>
+              <button type="button" class="automute-filter" data-filter="live">Gemutet <span data-count="live">0</span></button>
+              <button type="button" class="automute-filter" data-filter="suggest">Vorschläge <span data-count="suggest">0</span></button>
+              <button type="button" class="automute-filter" data-filter="dry">Dry-Run <span data-count="dry">0</span></button>
+            </div>
+            <p class="hint automute-recent-hint">Auch in <code>Automute_Log.csv</code> · Ignorieren blendet nur hier aus.</p>
             <div id="automuteRecentList" class="automute-recent-list">
               <p class="hint">Noch keine Einträge.</p>
             </div>
@@ -459,6 +537,7 @@
             </div>
           </div>
           <p id="automuteTestResult" class="hint automute-test-result">Beispieltext eingeben und Test klicken.</p>
+          <div id="automuteTestLadder" class="automute-ladder hidden"></div>
         </div>
       </div>
     </section>
@@ -466,8 +545,15 @@
     <section id="panel-analyse" class="panel-view">
       <div class="panel analyse-panel">
         <div class="panel-head">
-          <h2>Analyse</h2>
+          <h2 id="analyseTitle">Analyse</h2>
           <div class="row-inline analyse-toolbar">
+            <label class="analyse-mode-label case-rank-filter">Rang
+              <select id="analyseRankFilter">
+                <option value="all">alle</option>
+                <option value="none">nur kein Rang</option>
+                <option value="ranked">nur mit Rang</option>
+              </select>
+            </label>
             <label class="analyse-mode-label">Modus
               <select id="analyseMode">
                 <option value="friendlist">Friendlist</option>
@@ -515,11 +601,11 @@
         <div id="analyseEnforcementBlock" class="analyse-block hidden">
           <h3>Enforcement</h3>
           <div class="analyse-enf-tabs" role="tablist" aria-label="Enforcement-Kategorien">
-            <button type="button" class="analyse-enf-tab active" data-bucket="spam" role="tab" aria-selected="true">Spam / LQ <span class="analyse-enf-count" id="analyseEnfCountSpam">0</span></button>
-            <button type="button" class="analyse-enf-tab" data-bucket="toxic" role="tab" aria-selected="false">Toxic <span class="analyse-enf-count" id="analyseEnfCountToxic">0</span></button>
+            <button type="button" class="analyse-enf-tab active" data-bucket="spam" role="tab" aria-selected="true">Spam / LQ</button>
+            <button type="button" class="analyse-enf-tab" data-bucket="toxic" role="tab" aria-selected="false">Toxic</button>
             <button type="button" class="analyse-enf-tab" data-bucket="bot" role="tab" aria-selected="false">Bot-Verdacht <span class="analyse-enf-count" id="analyseEnfCountBot">0</span></button>
-            <button type="button" class="analyse-enf-tab" data-bucket="begging" role="tab" aria-selected="false">Bettler <span class="analyse-enf-count" id="analyseEnfCountBegging">0</span></button>
-            <button type="button" class="analyse-enf-tab" data-bucket="other" role="tab" aria-selected="false">Weitere <span class="analyse-enf-count" id="analyseEnfCountOther">0</span></button>
+            <button type="button" class="analyse-enf-tab" data-bucket="begging" role="tab" aria-selected="false">Bettler</button>
+            <button type="button" class="analyse-enf-tab" data-bucket="other" role="tab" aria-selected="false">Weitere</button>
           </div>
           <div class="analyse-table-wrap">
             <table class="hist-table analyse-table" id="analyseEnforcementTable">
@@ -573,6 +659,13 @@
                 <option value="hoch">hoch</option>
               </select>
             </label>
+            <label class="analyse-mode-label case-rank-filter">Rang
+              <select id="botRankFilter">
+                <option value="all">alle</option>
+                <option value="none">nur kein Rang</option>
+                <option value="ranked">nur mit Rang</option>
+              </select>
+            </label>
             <label class="check" title="Alle 2 Minuten neu prüfen, solange der Tab offen ist"><input type="checkbox" id="botAuto" checked /> Auto</label>
             <button type="button" id="btnBotScan" class="primary sm">Jetzt prüfen</button>
           </div>
@@ -583,11 +676,11 @@
             <table class="hist-table analyse-table bot-table">
               <thead>
                 <tr>
-                  <th title="Verdachtsstufe und Punkte (0–100)">Stufe</th>
+                  <th title="Verdachtsstufe und Punkte (0–100)">Stufe · Score</th>
+                  <th title="VIP-Rang (aus dem Live-Chat seit App-Start, sonst –)">Rang</th>
                   <th>User</th>
-                  <th class="num" title="Nachrichten im Zeitfenster">Msgs</th>
-                  <th title="Gleichmäßige Abstände zwischen den Nachrichten">Takt</th>
-                  <th title="Gleiche/fast gleiche Nachrichten oder wiederkehrende Satzfolgen">Muster</th>
+                  <th title="Konto-Alter (aus dem Live-Chat seit App-Start, sonst –)">Konto</th>
+                  <th title="Takt (gleichmäßige Abstände) und Muster (gleiche Nachrichten, Satzlisten)">Warum</th>
                   <th class="num" title="Rains, die der User im Zeitfenster bekommen hat, und Rains pro Nachricht im Vergleich zum Chat-Median. Rot = auffällig viel">Rain</th>
                   <th title="Bot-Score der letzten 7 Tage, ein Balken pro Tag (heute rechts). Grau = zu wenig Nachrichten, leer = kein Log">7 Tage</th>
                   <th class="num">Zuletzt</th>

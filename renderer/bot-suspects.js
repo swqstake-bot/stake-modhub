@@ -108,7 +108,11 @@
 
   function filteredSuspects() {
     const min = LEVEL_RANK[minLevel()] || 1;
-    return (state.data?.suspects || []).filter((s) => (LEVEL_RANK[s.level] || 0) >= min);
+    const rankFilter = $('botRankFilter')?.value || 'all';
+    const meta = window.ModHubUserMeta;
+    return (state.data?.suspects || []).filter(
+      (s) => (LEVEL_RANK[s.level] || 0) >= min && (!meta || meta.matchesRankFilter(s.username, rankFilter))
+    );
   }
 
   function setStatus(html, isError = false) {
@@ -275,10 +279,10 @@
         const sel = state.detail && state.detail.username.toLowerCase() === s.username.toLowerCase();
         return `<tr class="bot-row${sel ? ' is-selected' : ''}" data-user="${u}">
           <td>${levelChip(s.level, s.score)}</td>
-          <td><strong>${u}</strong> ${flags}</td>
-          <td class="num">${s.messages}</td>
-          <td>${timingCell(s.timing)}</td>
-          <td>${patternCell(s.repetition)}</td>
+          <td class="case-rank">${window.ModHubUserMeta?.rankHtml(s.username) || '–'}</td>
+          <td><strong>${u}</strong> ${flags}<div class="case-sub">${s.messages} Nachrichten</div></td>
+          <td class="case-age">${esc(window.ModHubUserMeta?.age(s.username) || '–')}</td>
+          <td class="case-why"><div>${timingCell(s.timing)}</div><div>${patternCell(s.repetition)}</div></td>
           <td class="num">${rainCell(s.rain)}</td>
           <td>${historyCell(s.username)}</td>
           <td class="num">${esc(fmtTime(s.lastAt))}</td>
@@ -454,6 +458,7 @@
       savePrefs({ hours: Number($('botHours').value) });
       run();
     });
+    $('botRankFilter')?.addEventListener('change', () => renderAll());
     $('botMinLevel')?.addEventListener('change', () => {
       savePrefs({ minLevel: $('botMinLevel').value });
       renderAll();

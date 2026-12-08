@@ -50,7 +50,12 @@
     enforcementTier:
       'Zuordnung: Spam, Toxic, Bot, Bettel, Multi, Flood oder Grenzfall (unscharfe Signale, manuell prüfen).',
     flags: 'Kurzsignale (Chips) — vor allem bei Grenzfällen. User anklicken für Beispiel-Nachrichten.',
-    action: 'Hub öffnet den User direkt im Mod Action Modal.'
+    action: 'Hub öffnet den User direkt im Mod Action Modal.',
+    vip: 'VIP-Rang aus dem Live-Chat (seit App-Start). – = User hat seitdem nicht geschrieben.',
+    age: 'Konto-Alter aus dem Live-Chat (seit App-Start). – = unbekannt.',
+    why: 'Warum der User in dieser Liste steht: Anteile der Heuristiken bzw. Signale.',
+    rain: 'Rains empfangen, seit die App läuft (aus dem Live-Chat). – = User seitdem nicht gesehen.',
+    hist: 'Chat-Aktivität der letzten 7 Tage aus den Chat-Logs (ein Balken pro Tag, Höhe = Nachrichten).'
   };
 
   const FRIENDLIST_COLS = [
@@ -82,7 +87,6 @@
   const TIER_SORT = { bot: 0, spam: 1, toxic: 2, begging: 3, coord: 4, flood: 5, review: 6 };
 
   function enforcementCols(bucket) {
-    const meta = ENF_BUCKET_META[bucket] || ENF_BUCKET_META.spam;
     const matchKey =
       bucket === 'spam'
         ? 'spamMatch'
@@ -99,63 +103,17 @@
           : bucket === 'begging'
             ? 'beggingMatch'
             : 'muteMatchScore';
-    const base = [
-      { key: 'rank', label: '#', helpKey: 'rank' },
-      { key: 'user', label: 'User', sortKey: 'username', helpKey: 'user' }
-    ];
-    if (bucket === 'other') {
-      return [
-        ...base,
-        {
-          key: 'enforcementTier',
-          label: 'Stufe',
-          sortKey: 'enforcementTier',
-          helpKey: 'enforcementTier'
-        },
-        { key: 'match', label: meta.matchLabel, sortKey: matchKey, num: true, helpKey: matchHelp },
-        { key: 'totalMessages', label: 'Msgs', sortKey: 'totalMessages', num: true, helpKey: 'totalMessages' },
-        { key: 'flags', label: 'Flags', sortKey: 'flags', helpKey: 'flags' },
-        { key: 'action', label: 'Aktion', helpKey: 'action' }
-      ];
-    }
-    if (bucket === 'toxic') {
-      return [
-        ...base,
-        { key: 'match', label: meta.matchLabel, sortKey: matchKey, num: true, helpKey: matchHelp },
-        { key: 'totalMessages', label: 'Msgs', sortKey: 'totalMessages', num: true, helpKey: 'totalMessages' },
-        { key: 'toxicRatio', label: 'Toxic', sortKey: 'toxicRatio', num: true, helpKey: 'toxicRatio' },
-        { key: 'lowQualityRatio', label: 'LQ', sortKey: 'lowQualityRatio', num: true, helpKey: 'lowQualityRatio' },
-        { key: 'action', label: 'Aktion', helpKey: 'action' }
-      ];
-    }
-    if (bucket === 'begging') {
-      return [
-        ...base,
-        { key: 'match', label: meta.matchLabel, sortKey: matchKey, num: true, helpKey: matchHelp },
-        { key: 'totalMessages', label: 'Msgs', sortKey: 'totalMessages', num: true, helpKey: 'totalMessages' },
-        { key: 'beggingRatio', label: 'Bettel', sortKey: 'beggingRatio', num: true, helpKey: 'beggingRatio' },
-        { key: 'replyRatio', label: '@Reply', sortKey: 'replyRatio', num: true, helpKey: 'replyRatio' },
-        { key: 'action', label: 'Aktion', helpKey: 'action' }
-      ];
-    }
-    const cols = [
-      ...base,
-      { key: 'match', label: meta.matchLabel, sortKey: matchKey, num: true, helpKey: matchHelp },
+    return [
+      { key: 'match', label: 'Stufe · Score', sortKey: matchKey, num: false, helpKey: matchHelp },
+      { key: 'vip', label: 'Rang', helpKey: 'vip' },
+      { key: 'user', label: 'User', sortKey: 'username', helpKey: 'user' },
+      { key: 'age', label: 'Konto', helpKey: 'age' },
+      { key: 'why', label: 'Warum', helpKey: 'why' },
+      { key: 'rain', label: 'Rain', num: true, helpKey: 'rain' },
+      { key: 'hist', label: '7 Tage', helpKey: 'hist' },
       { key: 'totalMessages', label: 'Msgs', sortKey: 'totalMessages', num: true, helpKey: 'totalMessages' },
-      { key: 'lowQualityRatio', label: 'LQ', sortKey: 'lowQualityRatio', num: true, helpKey: 'lowQualityRatio' },
-      { key: 'gzBustRatio', label: 'GZ %', sortKey: 'gzBustRatio', num: true, helpKey: 'gzBustRatio' }
+      { key: 'action', label: 'Aktion', helpKey: 'action' }
     ];
-    if (bucket === 'spam') {
-      cols.push({
-        key: 'toxicRatio',
-        label: 'Toxic',
-        sortKey: 'toxicRatio',
-        num: true,
-        helpKey: 'toxicRatio'
-      });
-    }
-    cols.push({ key: 'action', label: 'Aktion', helpKey: 'action' });
-    return cols;
   }
 
   const ENF_BUCKET_META = {
@@ -561,65 +519,107 @@
     return cols;
   }
 
+  function caseLevel(score) {
+    const n = Number(score) || 0;
+    if (n >= 70) return { label: 'hoch', cls: 'bot-level-high' };
+    if (n >= 45) return { label: 'mittel', cls: 'bot-level-mid' };
+    return { label: 'niedrig', cls: 'bot-level-low' };
+  }
+
+  function caseWhy(r, bucket) {
+    const parts = [];
+    const add = (label, v) => {
+      if (v != null && Number(v) > 0) parts.push(`${label} ${pct(v)}`);
+    };
+    if (bucket === 'toxic') {
+      add('Toxic', r.toxicRatio);
+      add('LQ', r.lowQualityRatio);
+    } else if (bucket === 'begging') {
+      add('Bettel', r.beggingRatio);
+      add('@Reply', r.replyRatio);
+    } else if (bucket === 'other') {
+      if (r.enforcementTier) parts.push(tierLabel(r.enforcementTier));
+    } else {
+      add('LQ', r.lowQualityRatio);
+      add('GZ', r.gzBustRatio);
+      add('Toxic', r.toxicRatio);
+    }
+    const chips = (r.chips || []).slice(0, 3).map((c) => c.label);
+    return [...parts, ...chips].map((x) => esc(x)).join(' · ') || '—';
+  }
+
+  const HIST_TTL_MS = 10 * 60 * 1000;
+  const histState = { key: '', at: 0, data: null, loading: false };
+
+  function caseRainCell(username) {
+    const n = window.ModHubUserMeta?.rainCount?.(username);
+    if (n == null) return '<span class="hint">–</span>';
+    return n ? `<span class="case-rain" title="${n} Rains empfangen seit App-Start">${n}</span>` : '<span class="hint">0</span>';
+  }
+
+  function caseHistCell(username) {
+    const users = histState.data?.users;
+    if (!users) return `<span class="hint">${histState.loading ? '…' : '–'}</span>`;
+    const rows = users[String(username).toLowerCase()];
+    if (!rows) return '<span class="hint">–</span>';
+    const days = histState.data.days || [];
+    const max = Math.max(1, ...rows.map((x) => x.messages || 0));
+    const bars = rows
+      .map((x, i) => {
+        const d = days[i];
+        const label = d ? new Date(d.startMs).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) : '';
+        if (d && !d.hasLog) return `<i class="bot-hbar bot-hbar-nolog" style="height:2px" title="${esc(label)}: kein Log"></i>`;
+        const m = x.messages || 0;
+        const h = m ? Math.max(3, Math.round((m / max) * 18)) : 2;
+        return `<i class="bot-hbar bot-hbar-${m ? 'ok' : 'none'}" style="height:${h}px" title="${esc(label)}: ${m} Nachrichten"></i>`;
+      })
+      .join('');
+    const active = rows.filter((x) => x.messages > 0).length;
+    return `<span class="bot-history" title="An ${active} von ${rows.length} Tagen im Chat">${bars}</span>`;
+  }
+
+  async function loadCaseHistory(rows) {
+    if (!modHub?.botScanHistory || !rows?.length || histState.loading) return;
+    const names = rows.slice(0, 60).map((r) => r.username);
+    const site = state.analyseSite || getAnalyseSite();
+    const known = histState.data?.users;
+    const missing = !known || names.some((n) => !known[String(n).toLowerCase()]);
+    const key = `${site}`;
+    if (histState.key === key && Date.now() - histState.at < HIST_TTL_MS && !missing) return;
+    histState.loading = true;
+    try {
+      const want = new Set(names.map((n) => String(n).toLowerCase()));
+      if (known && histState.key === key && Date.now() - histState.at < HIST_TTL_MS) Object.keys(known).forEach((k) => want.add(k));
+      const res = await modHub.botScanHistory({ site, usernames: [...want].slice(0, 200), days: 7 });
+      if (res?.ok) {
+        histState.data = res;
+        histState.key = key;
+        histState.at = Date.now();
+      }
+    } catch {
+      /* Verlauf ist optional */
+    } finally {
+      histState.loading = false;
+    }
+    if (histState.data) renderEnforcement();
+  }
+
   function renderEnforcementRow(r, i, bucket) {
     const muteCls = r.mutedLocal ? ' analyse-row-muted' : '';
     const u = attrEsc(r.username);
     const match = bucketMatchValue(r, bucket);
-    const act = `<td class="analyse-act">${actionButtonsHtml(u, r.username)}</td>`;
-    if (bucket === 'toxic') {
-      return `<tr class="analyse-row${muteCls}">
-          <td class="num">${i + 1}</td>
-          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button></td>
-          <td class="num analyse-bad">${match}</td>
-          <td class="num">${r.totalMessages}</td>
-          <td class="num">${pct(r.toxicRatio || 0)}</td>
-          <td class="num">${pct(r.lowQualityRatio || 0)}</td>
-          ${act}
-        </tr>`;
-    }
-    if (bucket === 'bot') {
-      return `<tr class="analyse-row${muteCls}">
-          <td class="num">${i + 1}</td>
-          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button></td>
-          <td class="num analyse-bad">${match}</td>
-          <td class="num">${r.totalMessages}</td>
-          <td class="num">${pct(r.lowQualityRatio || 0)}</td>
-          <td class="num">${pct(r.gzBustRatio || 0)}</td>
-          ${act}
-        </tr>`;
-    }
-    if (bucket === 'begging') {
-      return `<tr class="analyse-row${muteCls}">
-          <td class="num">${i + 1}</td>
-          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button></td>
-          <td class="num analyse-bad">${match}</td>
-          <td class="num">${r.totalMessages}</td>
-          <td class="num">${pct(r.beggingRatio || 0)}</td>
-          <td class="num">${pct(r.replyRatio || 0)}</td>
-          ${act}
-        </tr>`;
-    }
-    if (bucket === 'other') {
-      const chips = (r.chips || []).map((c) => esc(c.label)).join(' · ');
-      return `<tr class="analyse-row${muteCls}">
-          <td class="num">${i + 1}</td>
-          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button></td>
-          <td><span class="analyse-tier analyse-tier-${esc(r.enforcementTier)}" title="${esc(r.primarySignal || '')}">${tierLabel(r.enforcementTier)}</span></td>
-          <td class="num analyse-bad">${match}</td>
-          <td class="num">${r.totalMessages}</td>
-          <td class="analyse-flags">${chips || '—'}</td>
-          ${act}
-        </tr>`;
-    }
+    const lvl = caseLevel(match);
+    const meta = window.ModHubUserMeta;
     return `<tr class="analyse-row${muteCls}">
-          <td class="num">${i + 1}</td>
-          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button></td>
-          <td class="num analyse-bad">${match}</td>
+          <td><span class="bot-level ${lvl.cls}" title="Match ${esc(match)}/100">${lvl.label} · ${esc(match)}</span></td>
+          <td class="case-rank">${meta?.rankHtml(r.username) || '–'}</td>
+          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button>${r.mutedLocal ? ' <span class="analyse-chip analyse-chip-muted">gemutet</span>' : ''}</td>
+          <td class="case-age">${esc(meta?.age(r.username) || '–')}</td>
+          <td class="case-why">${caseWhy(r, bucket)}</td>
+          <td class="num">${caseRainCell(r.username)}</td>
+          <td>${caseHistCell(r.username)}</td>
           <td class="num">${r.totalMessages}</td>
-          <td class="num">${pct(r.lowQualityRatio || 0)}</td>
-          <td class="num">${pct(r.gzBustRatio || 0)}</td>
-          <td class="num">${pct(r.toxicRatio || 0)}</td>
-          ${act}
+          <td class="analyse-act">${actionButtonsHtml(u, r.username)}</td>
         </tr>`;
   }
 
@@ -661,8 +661,17 @@
       tbody.innerHTML = `<tr><td colspan="${colSpan}" class="hint">Keine Kandidaten in dieser Kategorie.</td></tr>`;
       return;
     }
-    const rows = sortRows(raw, sortState.col, sortState.dir, bucket);
+    const rankFilter = $('analyseRankFilter')?.value || 'all';
+    const meta = window.ModHubUserMeta;
+    const rows = sortRows(raw, sortState.col, sortState.dir, bucket).filter(
+      (r) => !meta || meta.matchesRankFilter(r.username, rankFilter)
+    );
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="hint">Keine Kandidaten mit diesem Rang-Filter.</td></tr>`;
+      return;
+    }
     tbody.innerHTML = rows.map((r, i) => renderEnforcementRow(r, i, bucket)).join('');
+    if (!histState.loading) void loadCaseHistory(rows);
   }
 
   function updateModeUi() {
@@ -816,6 +825,7 @@
     document.querySelectorAll('.analyse-enf-tab').forEach((btn) => {
       btn.addEventListener('click', () => setEnforcementBucket(btn.dataset.bucket));
     });
+    $('analyseRankFilter')?.addEventListener('change', () => renderEnforcement());
     $('analysePreset')?.addEventListener('change', () => {
       if (state.data?.ok) {
         setStatus('Zeitraum geändert — bitte erneut <strong>Laden</strong>.', true);
@@ -902,7 +912,22 @@
     }
   }
 
+  const CASE_TITLES = { spam: 'Spam / LQ', begging: 'Bettler', toxic: 'Toxic', other: 'Weitere', bot: 'Bot-Verdacht', friendlist: 'Auswertung · Friendlist' };
+
+  /** Pillen unter „Verdacht“: Kategorie direkt anzeigen (friendlist oder Enforcement-Bucket). */
+  function showCase(kind) {
+    const mode = kind === 'friendlist' ? 'friendlist' : 'enforcement';
+    const sel = $('analyseMode');
+    if (sel && sel.value !== mode) sel.value = mode;
+    updateModeUi();
+    if (mode === 'enforcement') setEnforcementBucket(kind);
+    else if (state.data?.ok) renderFriendlist();
+    if ($('analyseTitle')) $('analyseTitle').textContent = CASE_TITLES[kind] || 'Analyse';
+    $('panel-analyse')?.setAttribute('data-case', kind);
+  }
+
   window.AnalysePanel = {
+    showCase,
     init,
     refresh: runAnalyse,
     onWatchlistChanged,

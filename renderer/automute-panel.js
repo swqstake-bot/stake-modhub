@@ -62,6 +62,40 @@
     el.value = periods.includes(v) ? v : periods[0] || '10 minutes';
   }
 
+  const PERIOD_SHORT = [
+    [/^(\d+) minutes?$/, '$1 min'],
+    [/^(\d+) hours?$/, '$1 Std'],
+    [/^1 day$/, '1 Tag'],
+    [/^(\d+) days$/, '$1 Tage'],
+    [/^1 week$/, '1 Woche'],
+    [/^(\d+) weeks$/, '$1 Wochen'],
+    [/^1 month$/, '1 Monat'],
+    [/^(\d+) months$/, '$1 Monate'],
+    [/^1 year$/, '1 Jahr'],
+    [/^indefinite$/, 'dauerhaft']
+  ];
+
+  function shortPeriod(p) {
+    const s = String(p || '').trim();
+    for (const [re, out] of PERIOD_SHORT) if (re.test(s)) return s.replace(re, out);
+    return s || '—';
+  }
+
+  /** Dauer je Strike wie im Backend: Strike n → periods[min(n-1, len-1)]. */
+  function strikeLadder(rule) {
+    const p = ruleMutePeriods(rule);
+    const at = (i) => p[Math.min(i, p.length - 1)];
+    return [at(0), at(1), at(2), at(3)];
+  }
+
+  function ruleExtras(rule) {
+    const x = [];
+    x.push(rule.notifyEnabled === false ? 'kein Ton' : 'Ton');
+    if (rule.chatNotifyEnabled) x.push('Chat-Text');
+    if (Number(rule.minLength) > 0) x.push(`ab ${Number(rule.minLength)} Zeichen`);
+    return x.join(' · ');
+  }
+
   function ruleMeta(rule) {
     const d = ruleMutePeriods(rule).join(' → ');
     const pCount = (rule.patterns || []).length;
@@ -120,49 +154,133 @@
       list.innerHTML = '<p class="hint automute-empty">Noch keine Regeln.</p>';
       return;
     }
-    list.innerHTML = rules
-      .map((r) => {
-        const off = r.enabled === false ? ' is-off' : '';
-        return `<div class="automute-row${off}" data-id="${esc(r.id)}">
+    const on = rules.filter((r) => r.enabled !== false).length;
+    const countEl = $('automuteRuleCount');
+    if (countEl) countEl.textContent = `${on} von ${rules.length} an`;
+    const head = `<div class="automute-list-head" aria-hidden="true">
+        <span>An/Aus</span><span>Regel · Patterns</span><span class="automute-strike-head"><em>Strike 1</em><em>2</em><em>3</em><em>4+</em></span><span>Extras</span><span></span>
+      </div>`;
+    list.innerHTML =
+      head +
+      rules
+        .map((r) => {
+          const enabled = r.enabled !== false;
+          const pats = r.patterns || [];
+          const chips = pats
+            .slice(0, 4)
+            .map((p) => `<code class="automute-pat">${esc(p)}</code>`)
+            .join('');
+          const more = pats.length > 4 ? `<span class="hint">+${pats.length - 4}</span>` : '';
+          const ladder = strikeLadder(r)
+            .map((p, i) => `<span class="automute-strike" title="Strike ${i === 3 ? '4+' : i + 1}: ${esc(p)}">${esc(shortPeriod(p))}</span>`)
+            .join('');
+          return `<div class="automute-row${enabled ? '' : ' is-off'}" data-id="${esc(r.id)}" title="${esc(ruleMeta(r))}">
+          <label class="automute-row-toggle automute-pill-toggle" title="Regel an/aus"><input type="checkbox" data-action="toggle" ${enabled ? 'checked' : ''} /><span>${enabled ? 'an' : 'aus'}</span></label>
           <div class="automute-row-body">
-            <span class="automute-row-title">${esc(r.label || 'Regel')}${r.enabled === false ? ' <span class="hint">(aus)</span>' : ''}</span>
-            <span class="automute-row-preview">${esc((r.patterns || []).slice(0, 3).join(' · '))}</span>
-            <span class="automute-row-meta">${esc(ruleMeta(r))}</span>
+            <span class="automute-row-title">${esc(r.label || 'Regel')}</span>
+            <span class="automute-row-preview">${chips || '<span class="hint">keine Patterns</span>'}${more}</span>
           </div>
-          <label class="check automute-row-toggle" title="Regel aktiv"><input type="checkbox" data-action="toggle" ${r.enabled !== false ? 'checked' : ''} /></label>
+          <div class="automute-strikes">${ladder}</div>
+          <span class="automute-row-meta">${esc(ruleExtras(r))}</span>
+          <button type="button" class="sm automute-row-edit" data-action="edit">Bearbeiten</button>
         </div>`;
-      })
-      .join('');
+        })
+        .join('');
   }
 
-  async function refreshRecentMutes() {
-    const el = $('automuteRecentList');
-    if (!el || !ctx?.modHub?.automuteLog) return;
+  /* ---- Letzte Automutes: Filter, Vorschlag-Aktionen ---- */
+  const IGNORE_KEY = 'modhub.automuteSuggestIgnored';
+  const SUGGEST_VIOLATION = {
+    'suggest-bettel': 'begging',
+    'suggest-toxic': 'racism_hate',
+    'suggest-werbung': 'selling_accounts',
+    'suggest-hilfe': 'suicidal_addiction'
+  };
+  let recentFilter = 'all';
+  let recentLog = [];
+
+  function entryKey(e) {
+    return `${e.at}|${String(e.username || '').toLowerCase()}|${e.ruleId || ''}`;
+  }
+
+  function loadIgnored() {
     try {
-      const res = await ctx.modHub.automuteLog(25, {
-        site: ctx.state?.activeSite === 'eu' ? 'eu' : 'com'
-      });
-      const log = (res?.log || []).filter((e) => (e.ok || e.dryRun || e.suggestion) && (e.preview || e.username));
-      if (!log.length) {
-        el.innerHTML = '<p class="hint">Noch keine Automutes.</p>';
-        return;
-      }
-      el.innerHTML = log
-        .map((e) => {
-          const ts = new Date(e.at || Date.now()).toLocaleString('de-DE', {
-            day: '2-digit',
-            month: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit'
-          });
-          const mode = e.suggestion ? 'suggest' : e.dryRun ? 'dry' : 'live';
-          const modeLabel = e.suggestion ? 'Vorschlag' : e.dryRun ? 'Dry-Run' : 'Gemuted';
-          const duration = e.suggestion ? 'nicht gemutet' : e.expire || '—';
-          const strike = e.strike != null ? `Strike ${e.strike}` : '';
-          const msg = e.preview || '—';
-          return `<div class="automute-recent-item automute-recent-item--${mode}">
+      const v = JSON.parse(localStorage.getItem(IGNORE_KEY) || '[]');
+      return new Set(Array.isArray(v) ? v : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function saveIgnored(set) {
+    try {
+      localStorage.setItem(IGNORE_KEY, JSON.stringify([...set].slice(-500)));
+    } catch (_) {
+      /* egal */
+    }
+  }
+
+  function entryMode(e) {
+    return e.suggestion ? 'suggest' : e.dryRun ? 'dry' : 'live';
+  }
+
+  /** Stufe 1 nach Mute-Timer (ohne Verlauf); die echte Dauer rechnet der Mute-Dialog mit dem Stake-Verlauf. */
+  function firstStageLabel(violationId) {
+    const P = global.StakeModPolicy;
+    const v = P?.VIOLATIONS?.find((x) => x.id === violationId);
+    const cat = v ? P?.POLICY_CATEGORIES?.[v.categoryId] : null;
+    const m = cat?.minutes?.[0];
+    return m != null && P?.minutesToLabel ? P.minutesToLabel(m) : '';
+  }
+
+  function renderRecent() {
+    const el = $('automuteRecentList');
+    if (!el) return;
+    const ignored = loadIgnored();
+    const visible = recentLog.filter((e) => !ignored.has(entryKey(e)));
+    const counts = { all: visible.length, live: 0, suggest: 0, dry: 0 };
+    visible.forEach((e) => counts[entryMode(e)]++);
+    document.querySelectorAll('#automuteRecentFilters [data-count]').forEach((s) => {
+      s.textContent = String(counts[s.dataset.count] ?? 0);
+    });
+    document.querySelectorAll('#automuteRecentFilters .automute-filter').forEach((b) => {
+      b.classList.toggle('active', b.dataset.filter === recentFilter);
+    });
+    const list = recentFilter === 'all' ? visible : visible.filter((e) => entryMode(e) === recentFilter);
+    if (!list.length) {
+      el.innerHTML = `<p class="hint">${recentLog.length ? 'Keine Einträge in diesem Filter.' : 'Noch keine Automutes.'}</p>`;
+      return;
+    }
+    el.innerHTML = list
+      .map((e) => {
+        const ts = new Date(e.at || Date.now()).toLocaleString('de-DE', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        const mode = entryMode(e);
+        const modeLabel = mode === 'suggest' ? 'Vorschlag' : mode === 'dry' ? 'Dry-Run' : 'Gemutet';
+        const duration = mode === 'suggest' ? 'nicht gemutet' : e.expire || '—';
+        const strike = e.strike != null ? `Strike ${e.strike}` : '';
+        const msg = e.preview || '—';
+        const key = esc(entryKey(e));
+        const u = esc(e.username);
+        let actions = '';
+        if (mode === 'suggest') {
+          const vio = SUGGEST_VIOLATION[e.ruleId] || 'begging';
+          const first = firstStageLabel(vio);
+          actions = `<div class="automute-recent-actions">
+              <button type="button" class="sm danger" data-act="mute" data-user="${u}" data-violation="${esc(vio)}" title="Prüft den User und öffnet den Mute-Dialog mit diesem Verstoß. Dauer nach Mute-Timer aus dem Stake-Verlauf, du bestätigst selbst.">Muten${first ? ` · ab ${esc(first)}` : ''}</button>
+              <button type="button" class="sm" data-act="akte" data-user="${u}">Akte öffnen</button>
+              <button type="button" class="sm ghost" data-act="ignore" data-key="${key}" title="Nur hier ausblenden, lernt nichts">Ignorieren</button>
+            </div>`;
+        } else {
+          actions = `<div class="automute-recent-actions"><button type="button" class="sm ghost" data-act="akte" data-user="${u}">Akte öffnen</button></div>`;
+        }
+        return `<div class="automute-recent-item automute-recent-item--${mode}">
             <div class="automute-recent-top">
-              <span class="automute-recent-user">@${esc(e.username)}</span>
+              <span class="automute-recent-user">@${u}</span>
               <span class="automute-recent-badge">${esc(modeLabel)}</span>
             </div>
             <div class="automute-recent-meta">${esc(strike)}${strike && duration ? ' · ' : ''}${esc(duration)}</div>
@@ -171,9 +289,21 @@
               <span class="automute-recent-rule">${esc(e.ruleLabel || e.ruleId)}</span>
               <span class="automute-recent-time">${esc(ts)}</span>
             </div>
+            ${actions}
           </div>`;
-        })
-        .join('');
+      })
+      .join('');
+  }
+
+  async function refreshRecentMutes() {
+    const el = $('automuteRecentList');
+    if (!el || !ctx?.modHub?.automuteLog) return;
+    try {
+      const res = await ctx.modHub.automuteLog(60, {
+        site: ctx.state?.activeSite === 'eu' ? 'eu' : 'com'
+      });
+      recentLog = (res?.log || []).filter((e) => (e.ok || e.dryRun || e.suggestion) && (e.preview || e.username));
+      renderRecent();
     } catch (_) {
       el.innerHTML = '<p class="hint">Feed nicht ladbar.</p>';
     }
@@ -257,11 +387,26 @@
         site: ctx.state?.activeSite === 'eu' ? 'eu' : 'com'
       });
       const r = res?.result;
+      const ladderEl = $('automuteTestLadder');
       if (!r?.match) {
         out.textContent = 'Kein Treffer.';
+        ladderEl?.classList.add('hidden');
         return;
       }
       out.textContent = `Treffer: „${r.ruleLabel}“ · Strike ${r.strike} → ${r.expire} (${r.muteReason})${r.chatNotifyText ? ` · Chat: ${r.chatNotifyText}` : ''}`;
+      const rule = rules.find((x) => (r.ruleId && x.id === r.ruleId) || x.label === r.ruleLabel) || rules[0];
+      if (ladderEl && rule) {
+        const cur = Math.min(Math.max(Number(r.strike) || 1, 1), 4);
+        ladderEl.innerHTML =
+          `<span class="automute-ladder-label">${username ? `Strike-Vorschau für @${esc(username)}` : 'Strike-Vorschau (ohne User = Strike 1)'}</span>` +
+          strikeLadder(rule)
+            .map(
+              (p, i) =>
+                `<span class="automute-ladder-step${i + 1 === cur ? ' is-current' : ''}${i + 1 < cur ? ' is-past' : ''}"><em>${i === 3 ? '4+' : i + 1}</em>${esc(shortPeriod(p))}</span>`
+            )
+            .join('');
+        ladderEl.classList.remove('hidden');
+      }
     } catch (e) {
       out.textContent = `Fehler: ${e.message || e}`;
     }
@@ -299,7 +444,9 @@
     const s = activeHub();
     if ($('automuteTabEnabled')) $('automuteTabEnabled').checked = s.automuteEnabled !== false;
     if ($('automuteTabDryRun')) $('automuteTabDryRun').checked = s.automuteDryRun !== false;
-    if ($('automuteTabLearnedBegging')) $('automuteTabLearnedBegging').checked = s.automuteLearnedBegging === true;
+    // automuteLearnedBegging ist eine globale Einstellung (kein Hub-Schlüssel pro Seite) → flach lesen
+    const learned = ctx?.state?.settings?.automuteLearnedBegging ?? s.automuteLearnedBegging;
+    if ($('automuteTabLearnedBegging')) $('automuteTabLearnedBegging').checked = learned === true;
     ensureRulesLoaded();
     renderRuleList();
     refreshStatus();
@@ -309,6 +456,27 @@
   function wire() {
     $('btnAddAutomuteRule')?.addEventListener('click', () => openEditor(null));
     $('btnAutomuteRefreshRecent')?.addEventListener('click', () => refreshRecentMutes());
+    $('automuteRecentFilters')?.addEventListener('click', (e) => {
+      const b = e.target.closest('.automute-filter');
+      if (!b) return;
+      recentFilter = b.dataset.filter || 'all';
+      renderRecent();
+    });
+    $('automuteRecentList')?.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]');
+      if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'ignore') {
+        const set = loadIgnored();
+        set.add(b.dataset.key);
+        saveIgnored(set);
+        renderRecent();
+      } else if (act === 'akte') {
+        global.ModHubAkte?.open?.(b.dataset.user);
+      } else if (act === 'mute') {
+        global.ModHubAkte?.muteSuggest?.(b.dataset.user, b.dataset.violation);
+      }
+    });
     $('btnAutomuteRefreshLog')?.addEventListener('click', () => refreshRecentMutes());
     $('btnAutomuteTest')?.addEventListener('click', () => updateTestPreview());
     $('automuteTestText')?.addEventListener('input', () => {
@@ -317,6 +485,7 @@
 
     $('automuteTabEnabled')?.addEventListener('change', () => persistToggles());
     $('automuteTabDryRun')?.addEventListener('change', () => persistToggles());
+    $('automuteTabLearnedBegging')?.addEventListener('change', () => persistToggles());
 
     $('automuteRuleList')?.addEventListener('click', async (e) => {
       const row = e.target.closest('.automute-row');
