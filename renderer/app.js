@@ -3752,9 +3752,15 @@ function patchChatBetInfo(key) {
     if (el.dataset.copied) return;
     const info = betInfoText(el.dataset.betKey);
     const text = info || el.dataset.betRaw || el.dataset.betCopy || '';
-    if (el.textContent !== text) el.textContent = text;
+    const target = chatBetChipTextEl(el);
+    if (target.textContent !== text) target.textContent = text;
     el.classList.toggle('resolved', !!info);
   });
+}
+
+/** Text-Teil des Chips (die Kennzeichnung BET/SPORT davor bleibt stehen). */
+function chatBetChipTextEl(chip) {
+  return chip.querySelector('.chat-bet-text') || chip;
 }
 
 /** Klick auf den Wett-Chip im Chat kopiert die echte ID (casino:… / sport:…). */
@@ -3768,14 +3774,15 @@ function wireChatBetChips() {
     navigator.clipboard
       .writeText(id)
       .then(() => {
-        const prev = chip.textContent;
+        const target = chatBetChipTextEl(chip);
+        const prev = target.textContent;
         chip.dataset.copied = '1';
         chip.classList.add('copied');
-        chip.textContent = 'kopiert ✓';
+        target.textContent = 'kopiert ✓';
         setTimeout(() => {
           delete chip.dataset.copied;
           chip.classList.remove('copied');
-          chip.textContent = betInfoText(chip.dataset.betKey) || prev;
+          target.textContent = betInfoText(chip.dataset.betKey) || prev;
         }, 900);
       })
       .catch(() => {});
@@ -4439,6 +4446,136 @@ function wireTabs() {
       }
     });
   });
+}
+
+/**
+ * Seitenleiste (Redesign): wählt eine Gruppe; die alten `.tab`-Knöpfe bleiben die
+ * eigentliche Umschaltung (andere Module klicken sie per `.tab[data-tab=…]`).
+ */
+function wireSideNav() {
+  const nav = $('sideNav');
+  if (!nav) return;
+  const lastTabByGroup = {};
+  const tabs = () => Array.from(document.querySelectorAll('.tabs .tab[data-group]'));
+
+  const setGroup = (group) => {
+    if (!group) return;
+    document.body.dataset.navGroup = group;
+    nav.querySelectorAll('.side-nav-item').forEach((item) => {
+      const on = item.dataset.nav === group;
+      item.classList.toggle('active', on);
+      if (on) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    });
+  };
+
+  tabs().forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const group = btn.dataset.group;
+      lastTabByGroup[group] = btn.dataset.tab;
+      $('tabTrivia')?.classList.remove('active');
+      setGroup(group);
+    });
+  });
+
+  nav.querySelectorAll('.side-nav-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      const group = item.dataset.nav;
+      const remembered = lastTabByGroup[group];
+      const target =
+        (remembered && document.querySelector(`.tabs .tab[data-tab="${remembered}"]`)) ||
+        document.querySelector(`.tabs .tab[data-group="${group}"]`);
+      if (target) target.click();
+      else setGroup(group);
+    });
+  });
+
+  // Trivia liegt im Rollhunt-Bereich: Pille springt dorthin.
+  $('tabTrivia')?.addEventListener('click', () => {
+    document.querySelector('.tabs .tab[data-tab="rh"]')?.click();
+    $('tabTrivia')?.classList.add('active');
+    document.querySelector('.tabs .tab[data-tab="rh"]')?.classList.remove('active');
+    const box = document.querySelector('#panel-rh .rh-trivia');
+    if (box) {
+      box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      box.classList.add('flash-target');
+      setTimeout(() => box.classList.remove('flash-target'), 1400);
+    }
+  });
+
+  // Zähler „Verdacht“ = Bot-Verdacht-Zähler
+  const botCount = $('tabBotCount');
+  const navCount = $('sideNavCasesCount');
+  if (botCount && navCount) {
+    const sync = () => {
+      navCount.textContent = botCount.textContent;
+      navCount.classList.toggle('hidden', botCount.classList.contains('hidden'));
+    };
+    new MutationObserver(sync).observe(botCount, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class']
+    });
+    sync();
+  }
+
+  const active = document.querySelector('.tabs .tab.active[data-group]');
+  setGroup(active?.dataset.group || 'live');
+}
+
+/** Kopfzeilen-Chip „Automute an · N Regeln“. */
+async function refreshHeaderAutomuteChip() {
+  const chip = $('hdrAutomuteChip');
+  if (!chip) return;
+  let rules = null;
+  let dryRun = false;
+  try {
+    const res = await modHub.automuteStatus?.();
+    if (res?.ok) {
+      rules = res.rules;
+      dryRun = !!res.dryRun;
+    }
+  } catch (_) {
+    /* Status bleibt unbekannt */
+  }
+  const box = $('automuteTabEnabled');
+  const on = box ? box.checked !== false : state.settings?.automuteEnabled !== false;
+  let text = on ? 'Automute an' : 'Automute aus';
+  if (rules != null) text += ` · ${rules} ${rules === 1 ? 'Regel' : 'Regeln'}`;
+  if (on && dryRun) text += ' · Dry-Run';
+  chip.textContent = text;
+  chip.classList.toggle('badge-on', on && !dryRun);
+}
+
+function wireHeaderChips() {
+  const chip = $('hdrAutomuteChip');
+  if (chip) {
+    chip.style.cursor = 'pointer';
+    chip.addEventListener('click', () => document.querySelector('.tabs .tab[data-tab="automute"]')?.click());
+  }
+  $('automuteTabEnabled')?.addEventListener('change', () => setTimeout(refreshHeaderAutomuteChip, 300));
+  $('hdrUpdateChip')?.addEventListener('click', () => $('btnUpdateRestart')?.click());
+  refreshHeaderAutomuteChip();
+  setInterval(refreshHeaderAutomuteChip, 60 * 1000);
+}
+
+function renderHeaderUpdateChip(p) {
+  const chip = $('hdrUpdateChip');
+  if (!chip) return;
+  const st = p?.state;
+  if (st === 'ready') {
+    chip.textContent = 'Update bereit · neu starten';
+    chip.disabled = false;
+    chip.classList.remove('hidden');
+  } else if (st === 'downloading') {
+    chip.textContent = `Update lädt ${Math.round(p.percent ?? 0)} %`;
+    chip.disabled = true;
+    chip.classList.remove('hidden');
+  } else {
+    chip.classList.add('hidden');
+  }
 }
 
 function fillValidateUsernameFromChat(username) {
@@ -5170,6 +5307,7 @@ function updateStatusLabel(p) {
 }
 
 function renderUpdaterToast(p) {
+  renderHeaderUpdateChip(p);
   const box = $('updateToast');
   if (!box) return;
   const state = p?.state;
@@ -5582,6 +5720,7 @@ async function init() {
   startHubClock();
   initPolicyModal();
   wireTabs();
+  wireSideNav();
   wireSiteTabs();
   wireHub();
   wireWatchlist();
@@ -5592,9 +5731,11 @@ async function init() {
   wireAutomsg();
   wireNotifySounds();
   AutomutePanel?.init?.({ $, esc, modHub, state, C });
+  wireHeaderChips();
   wireSettings();
   wireUpdates();
   await loadSettingsUi();
+  refreshHeaderAutomuteChip();
   updateLoginUi();
   setUserActionsEnabled(false);
   renderWatchlistPanel();

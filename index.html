@@ -9,20 +9,20 @@
   <link rel="icon" type="image/png" href="./assets/icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="stake-theme">
+<body class="stake-theme" data-nav-group="live">
   <header class="topbar">
     <div class="topbar-brand topbar-drag">
-      <img src="./assets/icon.png" alt="" class="topbar-logo" width="22" height="22" draggable="false" />
-      <div>
-        <h1>Stake Mod Hub</h1>
-        <p class="sub">Electron · ModHub + RH · v<span id="appVersion">0.4.90</span></p>
-      </div>
+      <img src="./assets/icon.png" alt="" class="topbar-logo" width="20" height="20" draggable="false" />
+      <h1 class="topbar-title">Mod Hub</h1>
+      <span class="topbar-ver">v<span id="appVersion">0.4.90</span></span>
     </div>
     <div class="topbar-right">
-      <button type="button" id="btnHideToTray" class="sm topbar-hide" title="In Taskleiste verstecken (Tray)">Hide</button>
-      <span class="badge" id="modUserBadge">Nicht eingeloggt</span>
       <span class="badge muted" id="liveStatus">Live: aus</span>
       <span class="badge" id="wsModeBadge">WS: —</span>
+      <span class="badge" id="modUserBadge">Nicht eingeloggt</span>
+      <span class="badge" id="hdrAutomuteChip" title="Automute-Status (Tab Automatik → Automute)">Automute …</span>
+      <button type="button" id="hdrUpdateChip" class="badge badge-btn badge-update hidden" title="Update installieren">Update bereit</button>
+      <button type="button" id="btnHideToTray" class="badge badge-btn topbar-hide" title="In Taskleiste verstecken (Tray)">In Tray</button>
       <div class="window-controls" id="windowControls" hidden>
         <button type="button" class="win-ctrl" data-action="minimize" aria-label="Minimize window" title="Minimize">
           <svg viewBox="0 0 10 1" aria-hidden="true"><rect width="10" height="1" fill="currentColor" /></svg>
@@ -37,16 +37,26 @@
     </div>
   </header>
 
-  <nav class="tabs">
-    <button class="tab active" data-tab="hub">Hub</button>
-    <button class="tab" data-tab="rh">Rollhunt</button>
-    <button class="tab" data-tab="wetten">Wetten</button>
-    <button class="tab" data-tab="automsg">Automsg</button>
-    <button class="tab" data-tab="automute">Automute</button>
-    <button class="tab" data-tab="analyse">Analyse</button>
-    <button class="tab" data-tab="bots" title="User mit Bot-typischem Verhalten: fester Takt, gleiche Nachrichten, Satzlisten">Bot-Verdacht <span id="tabBotCount" class="tab-count tab-count-bot hidden">0</span></button>
-    <button class="tab" data-tab="watchlist">Watchlist <span id="tabWatchCount" class="tab-count hidden">0</span></button>
-    <button class="tab" data-tab="settings">Settings</button>
+  <div class="app-shell">
+  <nav class="side-nav" id="sideNav" aria-label="Bereiche">
+    <button type="button" class="side-nav-item active" data-nav="live" aria-current="page"><span class="side-nav-text"><span class="side-nav-label">Live</span><span class="side-nav-sub">Chat, Aktionen, Radar</span></span></button>
+    <button type="button" class="side-nav-item" data-nav="cases"><span class="side-nav-text"><span class="side-nav-label">Verdacht</span><span class="side-nav-sub">Analyse, Bots, Watchlist</span></span><span id="sideNavCasesCount" class="side-nav-count hidden" title="Bot-Verdacht">0</span></button>
+    <button type="button" class="side-nav-item" data-nav="auto"><span class="side-nav-text"><span class="side-nav-label">Automatik</span><span class="side-nav-sub">Automute, Automsg</span></span></button>
+    <button type="button" class="side-nav-item" data-nav="events"><span class="side-nav-text"><span class="side-nav-label">Events</span><span class="side-nav-sub">Rollhunt, Trivia, Wetten</span></span></button>
+    <button type="button" class="side-nav-item" data-nav="settings"><span class="side-nav-text"><span class="side-nav-label">Einstellungen</span><span class="side-nav-sub">Verbindung, Anzeige, Logs</span></span></button>
+  </nav>
+  <div class="app-content">
+  <nav class="tabs" aria-label="Unterbereiche">
+    <button class="tab active" data-tab="hub" data-group="live">Live-Chat</button>
+    <button class="tab" data-tab="analyse" data-group="cases">Analyse</button>
+    <button class="tab" data-tab="bots" data-group="cases" title="User mit Bot-typischem Verhalten: fester Takt, gleiche Nachrichten, Satzlisten">Bot-Verdacht <span id="tabBotCount" class="tab-count tab-count-bot hidden">0</span></button>
+    <button class="tab" data-tab="watchlist" data-group="cases">Watchlist <span id="tabWatchCount" class="tab-count hidden">0</span></button>
+    <button class="tab" data-tab="automute" data-group="auto">Automute</button>
+    <button class="tab" data-tab="automsg" data-group="auto">Automsg</button>
+    <button class="tab" data-tab="rh" data-group="events">Rollhunt</button>
+    <button type="button" class="tab-extra" id="tabTrivia" data-group="events" title="Trivia liegt im Rollhunt-Bereich (rechte Spalte)">Trivia</button>
+    <button class="tab" data-tab="wetten" data-group="events">Wetten</button>
+    <button class="tab" data-tab="settings" data-group="settings">Einstellungen</button>
   </nav>
 
   <main class="tab-panels">
@@ -665,40 +675,47 @@
     </section>
 
     <section id="panel-settings" class="panel-view">
-      <div class="panel settings-panel">
-        <h2>Einstellungen</h2>
-        <div class="grid-2">
-          <label>Stake Mirror (GraphQL) <select id="stakeDomain"></select></label>
-          <label>WS Host (Live-Chat) <input id="wsHost" type="text" value="stake.bet" placeholder="stake.bet" /></label>
-          <label>Chatroom <select id="prefChatroom"></select></label>
+      <div class="settings-grid">
+        <div class="panel settings-card auth-block">
+          <h2>Anmeldung</h2>
           <label>API Key (stake.com) <input id="apiKey" type="password" autocomplete="off" /></label>
-          <label>Cookie-Methode
-            <select id="cookieMethod">
-              <option value="Non Permanent">Non Permanent (__cf_bm)</option>
-              <option value="Permanent">Permanent (cf_clearance)</option>
-            </select>
-          </label>
-          <label>CF Wert <input id="clearance" type="text" /></label>
+          <div class="grid-2">
+            <label>Cookie-Methode
+              <select id="cookieMethod">
+                <option value="Non Permanent">Non Permanent (__cf_bm)</option>
+                <option value="Permanent">Permanent (cf_clearance)</option>
+              </select>
+            </label>
+            <label>CF Wert <input id="clearance" type="text" /></label>
+          </div>
+          <div class="row-inline">
+            <button type="button" id="btnLogin" class="primary">Login</button>
+            <button type="button" id="btnSaveSettings">Speichern</button>
+            <button type="button" id="btnStakeLogin">Cookies aktualisieren</button>
+          </div>
+          <p id="loginStatus" class="status-line">API-Key eintragen → Login</p>
+          <p class="hint">Bei <strong>HTTP 403</strong> (VPN/Cloudflare): <strong>Cookies aktualisieren</strong> — Stake kurz im Fenster öffnen, einloggen, Fenster schließen, dann erneut Login.</p>
         </div>
-        <div class="row-inline">
-          <button type="button" id="btnPickPath">Datengrube öffnen</button>
-          <span id="dataPathLabel" class="status-line">—</span>
+        <div class="panel settings-card">
+          <h2>Verbindung</h2>
+          <div class="grid-2">
+            <label>Stake Mirror (GraphQL) <select id="stakeDomain"></select></label>
+            <label>WS Host (Live-Chat) <input id="wsHost" type="text" value="stake.bet" placeholder="stake.bet" /></label>
+            <label>Chatroom <select id="prefChatroom"></select></label>
+            <label>Max Chat-Zeilen <input id="maxChatRows" type="number" min="100" max="5000" value="1000" /></label>
+          </div>
+          <label class="check"><input type="checkbox" id="useNativeWs" checked /> Native WebSocket (empfohlen)</label>
+          <div class="mod-chat-settings">
+            <label class="check"><input type="checkbox" id="modChatEnabled" checked /> Mod-Relay (Automute-Abstimmung zwischen Mods)</label>
+            <label>Relay-Server <input id="modChatUrl" type="text" value="wss://announcement-anaheim-filled-ripe.trycloudflare.com" placeholder="wss://….trycloudflare.com" /></label>
+          </div>
+          <p class="hint mod-chat-hint">Standard: <code>wss://announcement-anaheim-filled-ripe.trycloudflare.com</code> (Cloudflare Tunnel). Alte LAN-URLs (<code>192.168.x</code>) werden beim Start automatisch migriert. URL wechselt bei jedem <code>cloudflared</code>-Neustart.</p>
         </div>
-        <label class="check"><input type="checkbox" id="logChat" checked /> Chat-Log (Chat_de / Rain_de)</label>
-        <button type="button" id="btnSeedBlueprints" class="sm">Standard-Blueprints importieren</button>
-        <p class="hint">Alle Logs, Blueprints und CSVs liegen in <code>Datengrube/</code> (installiert: neben den Einstellungen in <code>%APPDATA%</code>, nicht im Programmordner — Updates löschen nichts).</p>
-        <label class="check"><input type="checkbox" id="colorChatSettings" checked /> Colour Chat (feste User-Farben)</label>
-        <label class="check"><input type="checkbox" id="showVipRankBadgesSettings" checked /> VIP-Rank-Badges im Live-Chat</label>
-        <div class="grid-2 mod-chat-settings">
-          <label class="check"><input type="checkbox" id="modChatEnabled" checked /> Mod-Relay (Automute-Abstimmung zwischen Mods)</label>
-          <label>Relay-Server <input id="modChatUrl" type="text" value="wss://announcement-anaheim-filled-ripe.trycloudflare.com" placeholder="wss://….trycloudflare.com" /></label>
-        </div>
-        <p class="hint mod-chat-hint">Standard: <code>wss://announcement-anaheim-filled-ripe.trycloudflare.com</code> (Cloudflare Tunnel). Alte LAN-URLs (<code>192.168.x</code>) werden beim Start automatisch migriert. URL wechselt bei jedem <code>cloudflared</code>-Neustart.</p>
-        <label class="check"><input type="checkbox" id="logHash" checked /> Auto IP-Hash (1×/Tag pro User)</label>
-        <label class="check"><input type="checkbox" id="useNativeWs" checked /> Native WebSocket (empfohlen)</label>
-        <div class="grid-2">
-          <label>Max Chat-Zeilen <input id="maxChatRows" type="number" min="100" max="5000" value="1000" /></label>
-          <label>Live-Chat Schrift
+        <div class="panel settings-card">
+          <h2>Anzeige</h2>
+          <label class="check"><input type="checkbox" id="colorChatSettings" checked /> Colour Chat (feste User-Farben)</label>
+          <label class="check"><input type="checkbox" id="showVipRankBadgesSettings" checked /> VIP-Rang im Live-Chat</label>
+          <label>Live-Chat-Schrift
             <select id="liveChatFontSize">
               <option value="11">Klein (11px)</option>
               <option value="12">Standard (12px)</option>
@@ -707,40 +724,44 @@
               <option value="16">Sehr groß (16px)</option>
             </select>
           </label>
-          <label>Hash-Reset (Uhrzeit) <input id="autodelTime" type="time" value="23:59" /></label>
+          <p class="hint">Rückfall-Markierung (↺ gemutet, W gewarnt) schaltest du direkt über dem Live-Chat.</p>
         </div>
-        <div class="panel compact notify-sounds-panel">
-          <h3>Benachrichtigungstöne</h3>
-          <p class="hint">Eigene Sounds (MP3, WAV, OGG, M4A …) für @Mod-Erwähnungen und Automute-Regeln. Gespeichert in <code>Datengrube/NotifySounds/</code>.</p>
+        <div class="panel settings-card">
+          <h2>Logs und Datengrube</h2>
           <div class="row-inline">
-            <button type="button" id="btnImportNotifySound" class="sm">Sound importieren</button>
+            <button type="button" id="btnPickPath">Datengrube öffnen</button>
+            <span id="dataPathLabel" class="status-line">—</span>
+          </div>
+          <label class="check"><input type="checkbox" id="logChat" checked /> Chat-Log (Chat_de / Rain_de)</label>
+          <label class="check"><input type="checkbox" id="logHash" checked /> Auto IP-Hash (1× pro Tag und User)</label>
+          <label class="settings-time">Hash-Reset (Uhrzeit) <input id="autodelTime" type="time" value="23:59" /></label>
+          <div class="row-inline"><button type="button" id="btnSeedBlueprints">Standard-Blueprints importieren</button></div>
+          <p class="hint">Alle Logs, Blueprints und CSVs liegen in <code>Datengrube/</code> (installiert: neben den Einstellungen in <code>%APPDATA%</code>, nicht im Programmordner — Updates löschen nichts). Seit 0.4.105 zusätzlich Beweise bei Mute und Warnung sowie täglich Rang und Konto-Alter.</p>
+        </div>
+        <div class="panel settings-card notify-sounds-panel">
+          <h2>Benachrichtigungstöne</h2>
+          <div class="row-inline">
+            <button type="button" id="btnImportNotifySound">Sound importieren</button>
             <span id="notifySoundsStatus" class="status-line">—</span>
           </div>
           <div id="customNotifySoundsList" class="notify-sounds-list">
             <p class="hint">Noch keine eigenen Sounds.</p>
           </div>
+          <p class="hint">MP3, WAV, OGG, M4A … für @Mod-Erwähnungen und Automute-Regeln. Gespeichert in <code>Datengrube/NotifySounds/</code>.</p>
         </div>
-        <div class="panel compact">
-          <h3>Updates (GitHub)</h3>
-          <p class="hint">Installierte App prüft beim Start und alle 4&nbsp;h automatisch auf GitHub-Releases (<code>latest.yml</code>).</p>
+        <div class="panel settings-card">
+          <h2>Updates</h2>
+          <p class="hint">Installierte App prüft beim Start und alle 4&nbsp;h automatisch auf GitHub-Releases.</p>
           <div class="row-inline">
-            <button type="button" id="btnCheckUpdate" class="sm">Nach Updates suchen</button>
+            <button type="button" id="btnCheckUpdate">Nach Updates suchen</button>
             <span id="updateStatus" class="status-line">—</span>
           </div>
-        </div>
-        <div class="auth-block panel compact">
-          <h3>Anmeldung</h3>
-          <p class="hint">API-Key + Login. Bei <strong>HTTP 403</strong> (VPN/Cloudflare): <strong>Cookies aktualisieren</strong> — Stake kurz im Fenster öffnen, einloggen, Fenster schließen, dann erneut Login.</p>
-          <div class="row-inline">
-            <button type="button" id="btnLogin" class="primary">Login</button>
-            <button type="button" id="btnSaveSettings">Speichern</button>
-          </div>
-          <button type="button" id="btnStakeLogin" class="sm">Cookies aktualisieren (optional)</button>
-          <p id="loginStatus" class="status-line">API-Key eintragen → Login</p>
         </div>
       </div>
     </section>
   </main>
+  </div>
+  </div>
 
   <div id="updateToast" class="update-toast hidden" aria-live="polite">
     <h4 id="updateToastTitle">Update verfügbar</h4>

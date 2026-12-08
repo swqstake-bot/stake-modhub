@@ -95,10 +95,23 @@
    * Kurzinfo hinter der Bet-ID im Chat: „Plinko · 2000× · $200“, „18er-Kombi · 148,23× · offen“.
    * opts.fmtMulti(n) → Text, opts.money(amount, currency) → Text („$200“ oder Krypto).
    */
+  /** Spielname groß: „keno“ → „Keno“, „dragon-tower“ → „Dragon Tower“. */
+  function prettyGameName(name) {
+    const s = String(name || '').trim();
+    if (!s) return '';
+    if (/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(s)) {
+      return s
+        .split(/[-_]/)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    }
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
   function formatBetInline(rec, opts = {}) {
     if (!rec || !rec.lookupOk) return '';
     const parts = [];
-    if (rec.game) parts.push(String(rec.game));
+    if (rec.game) parts.push(prettyGameName(rec.game));
     const multi = Number(rec.multiplier) || 0;
     if (multi > 0) {
       const m = typeof opts.fmtMulti === 'function' ? opts.fmtMulti(multi) : multi.toFixed(2);
@@ -137,6 +150,11 @@
     return normalizeBetIdForLookup(id).replace(/^house:/i, 'casino:');
   }
 
+  /** Kennzeichnung vorne im Chip: „SPORT“ für Sportwetten, sonst „BET“. */
+  function betChipTag(key) {
+    return /(?:^|\|)sport:/i.test(String(key || '')) ? 'SPORT' : 'BET';
+  }
+
   /**
    * Ersetzt Bet-IDs im schon escapten Nachrichten-HTML durch einen Chip.
    * opts.site ('com'|'eu'), opts.esc, opts.textFor(key) → Kurzinfo oder ''.
@@ -155,8 +173,9 @@
       const text = textFor(key) || '';
       // Solange nichts geladen ist: Original-Text wie bisher (ohne &amp;-Doppel-Escape)
       const rawText = token.replace(/&amp;/g, '&');
-      const cls = text ? 'chat-bet-chip resolved' : 'chat-bet-chip';
-      return `<span class="${cls}" data-bet-key="${esc(key)}" data-bet-copy="${esc(copy)}" data-bet-raw="${esc(rawText)}" title="${esc(copy)} — Klick = kopieren · Doppelklick = Bet-Lookup">${text ? esc(text) : token}</span>`;
+      const tag = betChipTag(key);
+      const cls = ['chat-bet-chip', text ? 'resolved' : '', tag === 'SPORT' ? 'is-sport' : ''].filter(Boolean).join(' ');
+      return `<span class="${cls}" data-bet-key="${esc(key)}" data-bet-copy="${esc(copy)}" data-bet-raw="${esc(rawText)}" title="${esc(copy)} — Klick = kopieren · Doppelklick = Bet-Lookup"><span class="chat-bet-tag">${tag}</span><span class="chat-bet-text">${text ? esc(text) : token}</span></span>`;
     });
     return { html: out, count };
   }
@@ -168,6 +187,8 @@
     isPlausibleBetId,
     betRegistryKey,
     formatBetInline,
+    prettyGameName,
+    betChipTag,
     betCopyId,
     decorateBetIdsHtml
   };

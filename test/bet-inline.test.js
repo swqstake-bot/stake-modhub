@@ -54,13 +54,14 @@ test('Bet-IDs im Chat werden zum Chip, Klick kopiert casino:/sport:-ID', () => {
   const link = esc('https://stake.com/sports/home?operation=withdraw&iid=sport%3A707964196&source=link_shared&modal=bet');
   const a = R.decorateBetIdsHtml(link, { site: 'com', esc, textFor });
   assert.equal(a.count, 1);
-  assert.match(a.html, /^<span class="chat-bet-chip resolved" data-bet-key="com\|sport:707964196" data-bet-copy="sport:707964196"/);
-  assert.match(a.html, />18er-Kombi · 148\.23× · \$10\.70<\/span>$/);
+  assert.match(a.html, /^<span class="chat-bet-chip resolved is-sport" data-bet-key="com\|sport:707964196" data-bet-copy="sport:707964196"/);
+  assert.match(a.html, /><span class="chat-bet-tag">SPORT<\/span><span class="chat-bet-text">18er-Kombi · 148\.23× · \$10\.70<\/span><\/span>$/);
   // Noch nicht geladen: Original-Text bleibt sichtbar, Klick kopiert trotzdem casino:…
   const b = R.decorateBetIdsHtml(esc('schau casino:5001.1234.5678 krass'), { site: 'com', esc, textFor });
   assert.equal(b.count, 1);
   assert.match(b.html, /data-bet-key="com\|house:500112345678" data-bet-copy="casino:500112345678"/);
-  assert.match(b.html, />casino:5001\.1234\.5678<\/span> krass$/);
+  assert.match(b.html, /<span class="chat-bet-tag">BET<\/span><span class="chat-bet-text">casino:5001\.1234\.5678<\/span><\/span> krass$/);
+  assert.doesNotMatch(b.html, /is-sport/);
   assert.equal(R.betCopyId('https://stake.com/casino/home?iid=house%3A500112345678&amp;modal=bet'), 'casino:500112345678');
   assert.equal(R.betCopyId('#5001.4563.7313'), 'casino:500145637313');
   assert.equal(R.betCopyId('500145637313'), 'casino:500145637313');
@@ -68,7 +69,7 @@ test('Bet-IDs im Chat werden zum Chip, Klick kopiert casino:/sport:-ID', () => {
   assert.equal(R.betCopyId(uuid), `casino:${uuid}`);
   const c = R.decorateBetIdsHtml(esc(`gz #5001.4563.7313 und ${uuid}`), { site: 'com', esc, textFor: () => 'Keno · 40× · $5' });
   assert.equal(c.count, 2);
-  assert.equal((c.html.match(/>Keno · 40× · \$5<\/span>/g) || []).length, 2);
+  assert.equal((c.html.match(/>BET<\/span><span class="chat-bet-text">Keno · 40× · \$5<\/span>/g) || []).length, 2);
   assert.equal(R.decorateBetIdsHtml('kein bet hier 12:30 um 1.000 euro', { esc, textFor }).count, 0);
 });
 
@@ -82,4 +83,15 @@ test('Kurzinfo hinter der Bet-ID im Chat', () => {
   assert.equal(R.formatBetInline({ lookupOk: true, game: 'Keno', multiplier: 0, amount: 1, hidden: true }, opts), 'Keno · $1 · versteckt');
   assert.equal(R.formatBetInline({ lookupOk: false, game: 'Plinko' }, opts), '');
   assert.equal(R.formatBetInline(undefined, opts), '');
+  // Spielnamen groß
+  assert.equal(R.formatBetInline({ lookupOk: true, game: 'keno', multiplier: 40, amount: 5 }, opts), 'Keno · 40× · $5');
+  assert.equal(R.prettyGameName('dragon-tower'), 'Dragon Tower');
+  assert.equal(R.prettyGameName('Bayern - BVB'), 'Bayern - BVB');
+  assert.equal(R.prettyGameName('18er-Kombi'), '18er-Kombi');
+});
+
+test('Kennzeichnung BET / SPORT vorne im Chip', () => {
+  assert.equal(R.betChipTag('com|sport:707964196'), 'SPORT');
+  assert.equal(R.betChipTag('com|house:500112345678'), 'BET');
+  assert.equal(R.betChipTag(''), 'BET');
 });

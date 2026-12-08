@@ -4371,3 +4371,435 @@ button.linklike:hover:not(:disabled) {
   color: #4ade80;
   font-weight: 600;
 }
+
+
+/* ───────────────────────── Redesign Schritt 1 (Mockup) ─────────────────────────
+   Seitenleiste + Kopfzeile + Tokens. Nur Aussehen: alle alten IDs/Klassen bleiben. */
+:root {
+  --stake-bg: #0f212e;
+  --stake-bg-elevated: #0b1a24;
+  --stake-bg-panel: #1a2c38;
+  --stake-bg-surface: #213743;
+  --stake-primary: #0063db;
+  --stake-primary-hover: #1a74e6;
+  --stake-primary-border: #0063db;
+  --stake-label: #9fb0c8;
+  --stake-sub: #8ea0b8;
+  --stake-soft: #c9d3e3;
+  --stake-radius-lg: 12px;
+  --stake-font: Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --stake-shadow: none;
+}
+
+/* Kopfzeile */
+.topbar {
+  min-height: 48px;
+  padding-left: 16px;
+  background: var(--stake-bg-elevated);
+  box-shadow: none;
+}
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar h1.topbar-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.topbar-ver {
+  font-size: 11px;
+  color: var(--stake-sub);
+}
+.topbar-right {
+  gap: 6px;
+  padding: 6px 0 6px 8px;
+}
+.window-controls {
+  height: 48px;
+}
+.topbar .badge {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: var(--stake-bg-panel);
+  color: var(--stake-soft);
+}
+.topbar .badge.ok {
+  background: rgba(0, 231, 1, 0.12);
+  color: #7dff7e;
+}
+.topbar .badge.muted,
+.topbar .badge.warn {
+  background: rgba(255, 184, 0, 0.14);
+  color: #ffd36b;
+}
+.topbar .badge.badge-on {
+  background: rgba(0, 231, 1, 0.12);
+  color: #7dff7e;
+}
+.badge-btn {
+  cursor: pointer;
+  font-family: inherit;
+  min-height: 0;
+}
+.topbar .badge-btn:hover:not(:disabled) {
+  background: var(--stake-bg-surface);
+  color: #fff;
+}
+.topbar .badge-update {
+  background: rgba(0, 114, 255, 0.2);
+  color: #9cc6ff;
+}
+.topbar .badge-update:hover:not(:disabled) {
+  background: rgba(0, 114, 255, 0.32);
+  color: #fff;
+}
+.topbar .badge.hidden {
+  display: none;
+}
+
+/* Rahmen: Seitenleiste links, Inhalt rechts */
+.app-shell {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.side-nav {
+  flex: 0 0 200px;
+  max-width: 220px;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 10px;
+  background: var(--stake-bg-elevated);
+  border-right: 1px solid var(--stake-border);
+  overflow-y: auto;
+}
+.side-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #dfe7f2;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.side-nav-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border: 0;
+  color: #fff;
+}
+.side-nav-item.active,
+.side-nav-item.active:hover:not(:disabled) {
+  background: var(--stake-bg-surface);
+  color: #fff;
+  font-weight: 600;
+}
+.side-nav-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.side-nav-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--stake-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-nav-count {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 184, 0, 0.18);
+  color: #ffd36b;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.side-nav-count.hidden {
+  display: none;
+}
+.app-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Unter-Tabs als Pillen; nur die der aktiven Gruppe */
+.tabs {
+  gap: 8px;
+  padding: 14px 20px 0;
+  background: transparent;
+  border-bottom: 0;
+  flex-wrap: wrap;
+}
+.tabs .tab,
+.tabs .tab-extra {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--stake-bg-surface);
+  color: var(--stake-soft);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+.tabs .tab:hover:not(:disabled),
+.tabs .tab-extra:hover:not(:disabled) {
+  background: #2a4554;
+  color: #fff;
+  border: 0;
+}
+.tabs .tab.active,
+.tabs .tab-extra.active {
+  background: var(--stake-primary);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: none;
+}
+body[data-nav-group='live'] .tabs [data-group='live'],
+body[data-nav-group='cases'] .tabs [data-group='cases'],
+body[data-nav-group='auto'] .tabs [data-group='auto'],
+body[data-nav-group='events'] .tabs [data-group='events'],
+body[data-nav-group='settings'] .tabs [data-group='settings'] {
+  display: inline-flex;
+}
+/* Live und Einstellungen haben nur einen Unterbereich: keine Pillenleiste */
+body:not([data-nav-group]) .tabs,
+body[data-nav-group='live'] .tabs,
+body[data-nav-group='settings'] .tabs {
+  display: none;
+}
+.tabs .tab-count {
+  margin-left: 0;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+}
+.tabs .tab-count-bot {
+  background: rgba(255, 184, 0, 0.22);
+  color: #ffd36b;
+}
+.tabs .tab.active .tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.panel-view {
+  padding: 14px 20px 20px;
+}
+
+/* Karten */
+.panel,
+.panel.compact {
+  border-color: rgba(177, 186, 211, 0.12);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.panel h2,
+.panel-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Eingaben, Knöpfe */
+label {
+  font-size: 12px;
+  color: var(--stake-label);
+}
+input,
+select,
+textarea {
+  background: var(--stake-bg);
+  border-color: rgba(177, 186, 211, 0.22);
+  border-radius: 8px;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  accent-color: var(--stake-primary);
+}
+button {
+  border-color: transparent;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+button:hover:not(:disabled) {
+  background: #2a4554;
+  border-color: transparent;
+}
+button.primary {
+  background: var(--stake-primary);
+  border-color: var(--stake-primary);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--stake-primary-hover);
+  border-color: var(--stake-primary-hover);
+}
+button.danger {
+  background: rgba(255, 138, 143, 0.16);
+  border-color: transparent;
+  color: #ffb3b6;
+}
+button.sm {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.hint {
+  font-size: 12px;
+  color: var(--stake-sub);
+  line-height: 1.5;
+}
+.status-line {
+  font-size: 12px;
+}
+
+/* Einstellungen: Karten im Raster wie im Mockup */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.settings-card.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+}
+.settings-card.auth-block {
+  margin-top: 0;
+  border-color: rgba(177, 186, 211, 0.12);
+}
+.settings-card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.settings-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.settings-card label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--stake-soft);
+}
+.settings-card input:not([type='checkbox']):not([type='radio']),
+.settings-card select {
+  height: 36px;
+  margin-top: 0;
+  padding: 0 10px;
+}
+.settings-card button {
+  min-height: 36px;
+}
+.settings-card .grid-2 {
+  gap: 12px;
+}
+.settings-card .row-inline,
+.settings-card .status-line,
+.settings-card .hint {
+  margin: 0;
+}
+.settings-card .mod-chat-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-card.settings-wide {
+  grid-column: 1 / -1;
+}
+
+/* Trivia-Sprung: kurz hervorheben */
+.rh-trivia.flash-target {
+  outline: 2px solid var(--stake-primary);
+  outline-offset: 2px;
+  transition: outline-color 0.6s ease;
+}
+
+/* Bet-Kästchen: Kennzeichnung BET / SPORT */
+.chat-bet-chip .chat-bet-tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(0, 114, 255, 0.28);
+  color: #cfe3ff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+.chat-bet-chip.is-sport .chat-bet-tag {
+  background: rgba(0, 231, 1, 0.18);
+  color: #9dffa0;
+}
+
+/* Dialoge: Inhalt scrollt im Kasten statt unten herauszuragen (z. B. Automute-Regel bei 800 px Höhe) */
+.overlay {
+  overflow-y: auto;
+}
+
+/* Rollhunt: bei wenig Höhe scrollt die Spalte, statt dass Nachrichtenfeld und Knöpfe übereinanderliegen */
+.rh-bp-block,
+.rh-bp-block .rh-msg-label {
+  flex-shrink: 0;
+}
+.rh-bp-block .rh-msg-label {
+  min-height: 124px;
+}
+
+/* Kleinere Fenster (ab Mindestgröße 1200 px): schmalere Seitenleiste, Live-Chat-Kopf ohne Umbruch */
+.panel-head h2 {
+  white-space: nowrap;
+}
+@media (max-width: 1440px) {
+  .side-nav {
+    flex-basis: 164px;
+    min-width: 164px;
+    padding: 12px 8px;
+  }
+  .side-nav-item {
+    min-height: 46px;
+    padding: 5px 10px;
+  }
+  .hub-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+  }
+  .panel-view {
+    padding: 12px 14px 14px;
+  }
+  .tabs {
+    padding: 12px 14px 0;
+  }
+}
