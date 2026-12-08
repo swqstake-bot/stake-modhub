@@ -40,10 +40,6 @@ const state = {
   autoMsgTimers: {},
   autoMsgLastSent: {},
   autoMsgInflight: new Set(),
-  rhAutopostTimer: null,
-  rhAutopostLastSent: 0,
-  rhAutopostInflight: false,
-  rhAutopostPausedOnHit: false,
   autoMsgEditId: null,
   autoMsgSettingsId: null,
   veri2: new Set(),
@@ -441,9 +437,33 @@ function buildFlaggedIndexEntry(line, flag) {
   };
 }
 
+const BET_CACHE_MAX = 5000;
+
+/** Bet-Lookup-Cache begrenzen (sonst wächst er mit jeder geposteten Bet-ID). */
+function rememberBetCache(key, value) {
+  const cache = state.betCache;
+  if (Object.prototype.hasOwnProperty.call(cache, key)) delete cache[key];
+  cache[key] = value;
+  const keys = Object.keys(cache);
+  if (keys.length > BET_CACHE_MAX) {
+    for (const k of keys.slice(0, keys.length - BET_CACHE_MAX + 500)) delete cache[k];
+  }
+}
+
+const LIVE_FLAG_ROLL_MAX_USERS = 3000;
+
 function trackLiveFlagRoll(userKey, message) {
-  if (!state.liveFlagRoll.has(userKey)) state.liveFlagRoll.set(userKey, []);
-  const roll = state.liveFlagRoll.get(userKey);
+  let roll = state.liveFlagRoll.get(userKey);
+  if (roll) {
+    // Zuletzt aktive User ans Ende (Map-Reihenfolge = LRU).
+    state.liveFlagRoll.delete(userKey);
+  } else {
+    roll = [];
+  }
+  state.liveFlagRoll.set(userKey, roll);
+  if (state.liveFlagRoll.size > LIVE_FLAG_ROLL_MAX_USERS) {
+    state.liveFlagRoll.delete(state.liveFlagRoll.keys().next().value);
+  }
   roll.push(message);
   if (roll.length > 30) roll.shift();
   return roll;
@@ -616,7 +636,7 @@ async function pollRhHiddenBets() {
         const amount = res.data.amount != null ? Number(res.data.amount) : bet.amount;
         const game = res.data.game || bet.game;
         if (res.data.hidden) {
-          state.betCache[cacheKey] = { game, multiplier: multi, amount, hidden: true };
+          rememberBetCache(cacheKey, { game, multiplier: multi, amount, hidden: true });
           continue;
         }
         bet.hidden = false;
@@ -624,7 +644,7 @@ async function pollRhHiddenBets() {
         bet.multiplier = multi;
         bet.amount = amount;
         if (res.data.user) bet.username = res.data.user;
-        state.betCache[cacheKey] = { game, multiplier: multi, amount, hidden: false };
+        rememberBetCache(cacheKey, { game, multiplier: multi, amount, hidden: false });
         anyRevealed = true;
         await modHub.appendLog(
           `${new Date().toLocaleString()} | ${session.game} RH | [sichtbar] ${fmtMulti(multi)}x | ${game} | ${
@@ -915,12 +935,105 @@ function getRhLeaderBets(session) {
 
 const RH_CHAT_MAX_LEN = 160;
 
-function getRhRankedBets(session) {
-  return getRhLeaderBets(session).sort((a, b) => {
+/** Stabiler Schlüssel einer RH-Wette (Bet-ID bleibt gleich, auch wenn hidden aufgedeckt wird). */
+function rhBetKey(b) {
+  return b?.betId ? `id:${b.betId}` : `u:${b?.casinoId || ''}|${b?.username || ''}|${b?.ts || 0}`;
+}
+
+function sortRhBetsAuto(list) {
+  return list.sort((a, b) => {
     const diff = (b.multiplier || 0) - (a.multiplier || 0);
     if (diff !== 0) return diff;
     return (a.ts || 0) - (b.ts || 0);
   });
+}
+
+/**
+ * Platzierung: automatisch nach Multi — außer ein Mod hat Plätze manuell verschoben.
+ * Dann gilt session.manualOrder; neue Wetten werden nach ihrem Multi dazwischen einsortiert.
+ */
+function getRhRankedBets(session) {
+  const auto = sortRhBetsAuto(getRhLeaderBets(session));
+  const order = Array.isArray(session?.manualOrder) ? session.manualOrder : null;
+  if (!order?.length) return auto;
+  const byKey = new Map(auto.map((b) => [rhBetKey(b), b]));
+  const ranked = [];
+  for (const key of order) {
+    const b = byKey.get(key);
+    if (b) {
+      ranked.push(b);
+      byKey.delete(key);
+    }
+  }
+  for (const b of auto) {
+    if (!byKey.has(rhBetKey(b))) continue;
+    // Hinter die letzte Wette mit gleich/höherem Multi — manuell hochgeschobene bleiben oben.
+    let pos = 0;
+    for (let i = 0; i < ranked.length; i++) {
+      if ((ranked[i].multiplier || 0) >= (b.multiplier || 0)) pos = i + 1;
+    }
+    ranked.splice(pos, 0, b);
+  }
+  return ranked;
+}
+
+function isRhBetRemoved(session, bet) {
+  return Array.isArray(session?.removedBetKeys) && session.removedBetKeys.includes(rhBetKey(bet));
+}
+
+async function removeRhBet(sessionId, key) {
+  const session = getRhSession(sessionId);
+  if (!session?.active) return;
+  const bet = session.bets.find((b) => rhBetKey(b) === key);
+  if (!bet) return;
+  const label = `${bet.multiplier > 0 ? `${fmtMulti(bet.multiplier)}x` : '?x'} von @${bet.username}`;
+  if (!window.confirm(`Wette ${label} aus der ${session.game} RH entfernen?`)) return;
+  session.bets = session.bets.filter((b) => rhBetKey(b) !== key);
+  // Merken, damit dieselbe Bet-ID beim erneuten Posten nicht wieder auftaucht.
+  session.removedBetKeys = [...(session.removedBetKeys || []), key];
+  if (Array.isArray(session.manualOrder)) {
+    session.manualOrder = session.manualOrder.filter((k) => k !== key);
+  }
+  await modHub.appendLog(
+    `${new Date().toLocaleString()} | ${session.game} RH | [manuell entfernt] ${label} | ${bet.betId || bet.casinoId || ''}`,
+    { site: session.site || getActiveSite() }
+  );
+  afterRhBetsEdited(session, `${session.game} RH — Wette ${label} entfernt.`);
+}
+
+async function moveRhBet(sessionId, key, delta) {
+  const session = getRhSession(sessionId);
+  if (!session?.active) return;
+  const ranked = getRhRankedBets(session);
+  const from = ranked.findIndex((b) => rhBetKey(b) === key);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= ranked.length) return;
+  const [bet] = ranked.splice(from, 1);
+  ranked.splice(to, 0, bet);
+  session.manualOrder = ranked.map(rhBetKey);
+  afterRhBetsEdited(session, `${session.game} RH — @${bet.username} auf Platz ${to + 1} verschoben.`);
+  await modHub.appendLog(
+    `${new Date().toLocaleString()} | ${session.game} RH | [manuell verschoben] @${bet.username} ${fmtMulti(
+      bet.multiplier
+    )}x -> Platz ${to + 1}`,
+    { site: session.site || getActiveSite() }
+  );
+}
+
+function resetRhBetOrder(sessionId = state.rhActiveId) {
+  const session = getRhSession(sessionId);
+  if (!session) return;
+  session.manualOrder = null;
+  afterRhBetsEdited(session, `${session.game} RH — Plätze wieder automatisch nach Multi.`);
+}
+
+function afterRhBetsEdited(session, statusText) {
+  renderRhSessionsList();
+  if (session.id === state.rhActiveId) {
+    renderRhBets();
+    refreshRhStatusLine();
+    if (statusText && $('rhRecordStatus')) $('rhRecordStatus').textContent = statusText;
+  }
 }
 
 function getRhPlaceBet(session, place) {
@@ -960,7 +1073,7 @@ async function enterRhOvertime(sessionId) {
   await modHub.appendLog(`--- RH ${session.game} | Timer abgelaufen → Verlängerung bis Stop ---`, {
     site: session.site || getActiveSite()
   });
-  stopRhAutopostOnHit(`${session.game} RH — Timer abgelaufen`, session.site || 'com');
+  stopRhAutopostOnHit(session, `${session.game} RH — Timer abgelaufen`);
   renderRhSessionsList();
   if (sessionId === state.rhActiveId) refreshRhStatusLine();
 }
@@ -1034,6 +1147,7 @@ function removeRhSession(id) {
   if (!session) return;
   if (session.active) return;
   clearSessionDeadlineTimer(session);
+  clearRhAutopostTimer(session);
   state.rhSessions = state.rhSessions.filter((s) => s.id !== id);
   if (state.rhActiveId === id) {
     const next = state.rhSessions.find((s) => s.active) || state.rhSessions[0];
@@ -1368,8 +1482,10 @@ function loadRhSessionSettingsUi(session) {
     if (ta) ta.value = '';
     if (bpSel) bpSel.value = '';
     if (saveBtn) saveBtn.disabled = true;
+    loadRhAutopostUiFromSettings();
     return;
   }
+  loadRhAutopostUiForSession(session);
 
   if (label) {
     label.textContent = session.active ? `— ${session.game}` : `— ${session.game} (beendet)`;
@@ -1442,121 +1558,179 @@ function saveRhSessionSettings() {
     : `${session.game} RH — Text gespeichert (Multi unverändert — Formular zeigt anderes Spiel).`;
 }
 
-function isRhAutopostEnabled(site = getActiveSite()) {
-  if (site === getActiveSite()) {
-    return !!($('rhAutopostEnabled')?.checked ?? hubSettings(site).rhAutopostEnabled);
-  }
-  return !!hubSettings(site).rhAutopostEnabled;
+/* ───────── RH-Autopost (pro RH eigener Timer / Intervall / Pause) ─────────
+ * Die Formularfelder zeigen die Werte der ausgewählten RH. Änderungen gelten
+ * nur für diese RH und werden zusätzlich als Vorgabe für die nächste RH gespeichert. */
+
+function clampRhAutopostMinutes(raw) {
+  return Math.max(0, Math.min(1440, Number(raw) || 0));
 }
 
-function getRhAutopostIntervalMinutes(site = getActiveSite()) {
-  if (site === getActiveSite()) {
-    const raw = $('rhAutopostInterval')?.value ?? hubSettings(site).rhAutopostIntervalMinutes ?? 15;
-    return Math.max(0, Math.min(1440, Number(raw) || 0));
-  }
-  return Math.max(0, Math.min(1440, Number(hubSettings(site).rhAutopostIntervalMinutes) || 0));
+/** Formularwerte (bzw. gespeicherte Vorgaben) — Basis für neue RHs. */
+function readRhAutopostForm(site = getActiveSite()) {
+  const s = site === getActiveSite() ? state.settings || {} : hubSettings(site);
+  const enabledEl = $('rhAutopostEnabled');
+  const intervalEl = $('rhAutopostInterval');
+  const stopEl = $('rhAutopostStopOnHit');
+  return {
+    enabled: enabledEl ? !!enabledEl.checked : !!s.rhAutopostEnabled,
+    intervalMinutes: clampRhAutopostMinutes(intervalEl ? intervalEl.value : s.rhAutopostIntervalMinutes ?? 15),
+    stopOnHit: stopEl ? !!stopEl.checked : s.rhAutopostStopOnHit !== false
+  };
 }
 
-function isRhAutopostStopOnHit(site = getActiveSite()) {
-  if (site === getActiveSite() && $('rhAutopostStopOnHit')) {
-    return !!$('rhAutopostStopOnHit').checked;
+function ensureRhAutopostFields(session) {
+  if (!session) return null;
+  if (session.autopostEnabled === undefined) {
+    const s = hubSettings(session.site || 'com') || {};
+    session.autopostEnabled = !!s.rhAutopostEnabled;
+    session.autopostIntervalMinutes = clampRhAutopostMinutes(s.rhAutopostIntervalMinutes ?? 15);
+    session.autopostStopOnHit = s.rhAutopostStopOnHit !== false;
   }
-  return hubSettings(site).rhAutopostStopOnHit !== false;
+  if (session.autopostLastSent === undefined) session.autopostLastSent = 0;
+  if (session.autopostPaused === undefined) session.autopostPaused = false;
+  return session;
 }
 
-function ensureRhAutopostRuntime() {
-  if (!state.rhAutopostBySite) {
-    state.rhAutopostBySite = {
-      com: { timer: null, lastSent: 0, paused: false, inflight: false },
-      eu: { timer: null, lastSent: 0, paused: false, inflight: false }
-    };
-  }
-  return state.rhAutopostBySite;
+function applyRhAutopostFormToSession(session, site = session?.site || getActiveSite()) {
+  if (!session) return;
+  const f = readRhAutopostForm(site);
+  session.autopostEnabled = f.enabled;
+  session.autopostIntervalMinutes = f.intervalMinutes;
+  session.autopostStopOnHit = f.stopOnHit;
 }
 
-function rhRuntime(site = getActiveSite()) {
-  const map = ensureRhAutopostRuntime();
-  return map[site === 'eu' ? 'eu' : 'com'];
+function isRhAutopostEnabled(session) {
+  return !!ensureRhAutopostFields(session)?.autopostEnabled;
+}
+
+function getRhAutopostIntervalMinutes(session) {
+  return clampRhAutopostMinutes(ensureRhAutopostFields(session)?.autopostIntervalMinutes);
+}
+
+function isRhAutopostStopOnHit(session) {
+  return ensureRhAutopostFields(session)?.autopostStopOnHit !== false;
+}
+
+function isRhAutopostRunnable(session) {
+  if (!session?.active) return false;
+  const siteKey = session.site === 'eu' ? 'eu' : 'com';
+  if (siteKey === 'eu' && !state.settings?.wsEuEnabled) return false;
+  return (
+    state.loggedIn &&
+    isRhAutopostEnabled(session) &&
+    !session.autopostPaused &&
+    getRhAutopostIntervalMinutes(session) >= 1
+  );
 }
 
 function loadRhAutopostUiFromSettings() {
+  const session = getSelectedRhSession();
+  if (session && (session.site || 'com') === getActiveSite()) {
+    loadRhAutopostUiForSession(session);
+    return;
+  }
   const s = state.settings || {};
   if ($('rhAutopostEnabled')) $('rhAutopostEnabled').checked = !!s.rhAutopostEnabled;
-  if ($('rhAutopostInterval')) {
-    $('rhAutopostInterval').value = String(s.rhAutopostIntervalMinutes ?? 15);
-  }
-  if ($('rhAutopostStopOnHit')) {
-    $('rhAutopostStopOnHit').checked = s.rhAutopostStopOnHit !== false;
-  }
+  if ($('rhAutopostInterval')) $('rhAutopostInterval').value = String(s.rhAutopostIntervalMinutes ?? 15);
+  if ($('rhAutopostStopOnHit')) $('rhAutopostStopOnHit').checked = s.rhAutopostStopOnHit !== false;
   updateRhAutopostStatus();
 }
 
-async function persistRhAutopostSettings() {
+function loadRhAutopostUiForSession(session) {
+  if (!session) {
+    loadRhAutopostUiFromSettings();
+    return;
+  }
+  ensureRhAutopostFields(session);
+  if ($('rhAutopostEnabled')) $('rhAutopostEnabled').checked = !!session.autopostEnabled;
+  if ($('rhAutopostInterval')) $('rhAutopostInterval').value = String(session.autopostIntervalMinutes ?? 15);
+  if ($('rhAutopostStopOnHit')) $('rhAutopostStopOnHit').checked = session.autopostStopOnHit !== false;
+  updateRhAutopostStatus();
+}
+
+async function persistRhAutopostSettings({ resume = false } = {}) {
+  const f = readRhAutopostForm();
+  const session = getSelectedRhSession();
+  if (session && (session.site || 'com') === getActiveSite()) {
+    applyRhAutopostFormToSession(session);
+    if (resume || !session.autopostStopOnHit) resetRhAutopostHitPause(session);
+    scheduleRhAutopost(session);
+    renderRhSessionsList();
+  }
+  // Vorgabe für die nächste RH merken.
   state.settings = await modHub.saveSettings({
-    rhAutopostEnabled: !!$('rhAutopostEnabled')?.checked,
-    rhAutopostIntervalMinutes: getRhAutopostIntervalMinutes(),
-    rhAutopostStopOnHit: isRhAutopostStopOnHit()
+    rhAutopostEnabled: f.enabled,
+    rhAutopostIntervalMinutes: f.intervalMinutes,
+    rhAutopostStopOnHit: f.stopOnHit
   });
-  if (!isRhAutopostStopOnHit()) resetRhAutopostHitPause();
-  syncRhAutopostTimer();
   updateRhAutopostStatus();
 }
 
-function resetRhAutopostHitPause(site = getActiveSite()) {
-  rhRuntime(site).paused = false;
-  if (site === getActiveSite()) state.rhAutopostPausedOnHit = false;
+function resetRhAutopostHitPause(session) {
+  if (session) session.autopostPaused = false;
 }
 
-function stopRhAutopostOnHit(statusNote = '', site = getActiveSite()) {
-  const siteKey = site === 'eu' ? 'eu' : 'com';
-  if (!isRhAutopostStopOnHit(siteKey)) return;
-  const rt = rhRuntime(siteKey);
-  rt.paused = true;
-  if (siteKey === getActiveSite()) state.rhAutopostPausedOnHit = true;
-  clearRhAutopostTimer(siteKey);
-  updateRhAutopostStatus();
-  if (statusNote && $('rhRecordStatus') && siteKey === getActiveSite()) {
-    $('rhRecordStatus').textContent = `${statusNote} · Autopost gestoppt (Treffer)`;
+function stopRhAutopostOnHit(session, statusNote = '') {
+  if (!session || !isRhAutopostStopOnHit(session)) return;
+  session.autopostPaused = true;
+  clearRhAutopostTimer(session);
+  if (session.id === state.rhActiveId) {
+    updateRhAutopostStatus();
+    if (statusNote && $('rhRecordStatus')) {
+      $('rhRecordStatus').textContent = `${statusNote} · Autopost gestoppt (Treffer)`;
+    }
   }
 }
 
 function updateRhAutopostStatus() {
   const el = $('rhAutopostStatus');
   if (!el) return;
-  const site = getActiveSite();
-  const rt = rhRuntime(site);
-  const enabled = isRhAutopostEnabled(site);
-  const min = getRhAutopostIntervalMinutes(site);
   el.classList.remove('is-active');
-  if (!enabled || min < 1) {
-    el.textContent = 'Autopost aus';
+  const session = getSelectedRhSession();
+  const sessionOnSite = session && (session.site || 'com') === getActiveSite() ? session : null;
+  const f = sessionOnSite
+    ? {
+        enabled: isRhAutopostEnabled(sessionOnSite),
+        intervalMinutes: getRhAutopostIntervalMinutes(sessionOnSite)
+      }
+    : readRhAutopostForm();
+  const min = f.intervalMinutes;
+  const label = sessionOnSite?.game ? `${sessionOnSite.game}: ` : '';
+  if (!f.enabled || min < 1) {
+    el.textContent = `${label}Autopost aus`;
     return;
   }
-  if (rt.paused) {
-    el.textContent = isRhAutopostStopOnHit(site)
-      ? 'Autopost pausiert — Treffer (neue RH starten zum Fortsetzen)'
-      : 'Autopost pausiert';
+  if (!sessionOnSite) {
+    el.textContent = `Autopost alle ${min} min (±10–30s) — Vorgabe für nächste RH`;
+    return;
+  }
+  if (!sessionOnSite.active) {
+    el.textContent = `${label}Autopost alle ${min} min — RH beendet`;
+    return;
+  }
+  if (sessionOnSite.autopostPaused) {
+    el.textContent = isRhAutopostStopOnHit(sessionOnSite)
+      ? `${label}Autopost pausiert — Treffer (Häkchen neu setzen zum Fortsetzen)`
+      : `${label}Autopost pausiert`;
     el.classList.add('is-active');
     return;
   }
   if (!state.loggedIn) {
-    el.textContent = `Autopost alle ${min} min (±10–30s) — zuerst einloggen`;
-    return;
-  }
-  if (getActiveRhSessions(site).length === 0) {
-    el.textContent = `Autopost alle ${min} min (±10–30s) — wartet auf RH-Start`;
-    el.classList.add('is-active');
+    el.textContent = `${label}Autopost alle ${min} min (±10–30s) — zuerst einloggen`;
     return;
   }
   const ms = min * 60 * 1000;
-  const last = rt.lastSent || 0;
-  if (last > 0) {
-    const leftMs = Math.max(0, ms - (Date.now() - last));
-    const leftMin = Math.ceil(leftMs / 60000);
-    el.textContent = `Autopost alle ${min} min (±10–30s) — nächster Post in ca. ${leftMin} min`;
-  } else {
-    el.textContent = `Autopost alle ${min} min (±10–30s) — erster Post in ca. ${min} min`;
-  }
+  const last = sessionOnSite.autopostLastSent || 0;
+  const leftMs = sessionOnSite.autopostDueTs
+    ? Math.max(0, sessionOnSite.autopostDueTs - Date.now())
+    : last > 0
+      ? Math.max(0, ms - (Date.now() - last))
+      : ms;
+  const leftMin = Math.ceil(leftMs / 60000);
+  el.textContent = last > 0
+    ? `${label}Autopost alle ${min} min (±10–30s) — nächster Post in ca. ${leftMin} min`
+    : `${label}Autopost alle ${min} min (±10–30s) — erster Post in ca. ${leftMin} min`;
   el.classList.add('is-active');
 }
 
@@ -1569,76 +1743,65 @@ function withAutopostJitter(baseMs) {
   return Math.max(1000, Number(baseMs) || 0) + autopostJitterMs();
 }
 
-function clearRhAutopostTimer(site) {
-  if (site) {
-    const rt = rhRuntime(site);
-    if (rt.timer) {
-      clearTimeout(rt.timer);
-      rt.timer = null;
+function clearRhAutopostTimer(session) {
+  const list = session ? [session] : state.rhSessions;
+  for (const s of list) {
+    if (s?.autopostTimer) {
+      clearTimeout(s.autopostTimer);
+      s.autopostTimer = null;
     }
-    return;
-  }
-  const map = ensureRhAutopostRuntime();
-  for (const key of ['com', 'eu']) {
-    if (map[key].timer) {
-      clearTimeout(map[key].timer);
-      map[key].timer = null;
-    }
-  }
-  if (state.rhAutopostTimer) {
-    clearTimeout(state.rhAutopostTimer);
-    state.rhAutopostTimer = null;
+    if (s) s.autopostDueTs = 0;
   }
 }
 
-function scheduleRhAutopost(site = getActiveSite()) {
-  const siteKey = site === 'eu' ? 'eu' : 'com';
-  if (siteKey === 'eu' && !state.settings?.wsEuEnabled) return;
-  clearRhAutopostTimer(siteKey);
-  const rt = rhRuntime(siteKey);
-  if (!state.loggedIn || !isRhAutopostEnabled(siteKey) || rt.paused) return;
-  const min = getRhAutopostIntervalMinutes(siteKey);
-  if (min < 1) return;
-  if (getActiveRhSessions(siteKey).length === 0) return;
+/** Posts mehrerer RHs auf derselben Site nicht gleichzeitig abschicken. */
+const rhAutopostSendQueue = { com: Promise.resolve(), eu: Promise.resolve() };
+function enqueueRhAutopostSend(site, fn) {
+  const key = site === 'eu' ? 'eu' : 'com';
+  const run = rhAutopostSendQueue[key].then(fn);
+  rhAutopostSendQueue[key] = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 1500)));
+  return run;
+}
 
-  const ms = min * 60 * 1000;
-  const last = rt.lastSent || 0;
+function scheduleRhAutopost(session) {
+  if (!session) return;
+  clearRhAutopostTimer(session);
+  if (!isRhAutopostRunnable(session)) {
+    if (session.id === state.rhActiveId) updateRhAutopostStatus();
+    return;
+  }
+  const ms = getRhAutopostIntervalMinutes(session) * 60 * 1000;
+  const last = session.autopostLastSent || 0;
   const elapsed = last > 0 ? Date.now() - last : 0;
   const base = last > 0 ? Math.max(ms * 0.9, ms - elapsed) : ms;
   const delay = withAutopostJitter(base);
 
-  rt.timer = setTimeout(async () => {
-    rt.timer = null;
-    if (!state.loggedIn || !isRhAutopostEnabled(siteKey) || getActiveRhSessions(siteKey).length === 0) {
-      if (siteKey === getActiveSite()) updateRhAutopostStatus();
+  session.autopostDueTs = Date.now() + delay;
+  session.autopostTimer = setTimeout(async () => {
+    session.autopostTimer = null;
+    session.autopostDueTs = 0;
+    if (!isRhAutopostRunnable(session) || getRhSession(session.id) !== session) {
+      if (session.id === state.rhActiveId) updateRhAutopostStatus();
       return;
     }
-    if (rt.inflight) return;
-    rt.inflight = true;
+    if (session.autopostInflight) return;
+    session.autopostInflight = true;
     try {
-      await postRhAnnouncement({ auto: true, site: siteKey });
+      await postRhAnnouncement({ auto: true, session });
     } finally {
-      rt.inflight = false;
+      session.autopostInflight = false;
     }
   }, delay);
-  if (siteKey === getActiveSite()) updateRhAutopostStatus();
+  if (session.id === state.rhActiveId) updateRhAutopostStatus();
 }
 
 function syncRhAutopostTimer() {
-  clearRhAutopostTimer();
-  if (!state.loggedIn) {
-    updateRhAutopostStatus();
-    return;
-  }
-  const sites = ['com'];
-  if (state.settings?.wsEuEnabled) sites.push('eu');
-  for (const site of sites) {
-    const rt = rhRuntime(site);
-    if (!isRhAutopostEnabled(site) || rt.paused) continue;
-    const min = getRhAutopostIntervalMinutes(site);
-    if (min < 1) continue;
-    if (getActiveRhSessions(site).length === 0) continue;
-    scheduleRhAutopost(site);
+  for (const session of state.rhSessions) {
+    if (isRhAutopostRunnable(session)) {
+      if (!session.autopostTimer) scheduleRhAutopost(session);
+    } else {
+      clearRhAutopostTimer(session);
+    }
   }
   updateRhAutopostStatus();
 }
@@ -1666,59 +1829,33 @@ async function postRhSessionMessage(session, message, { auto = false } = {}) {
   return res;
 }
 
-async function postRhAnnouncement({ auto = false, site = getActiveSite() } = {}) {
-  const siteKey = site === 'eu' ? 'eu' : 'com';
-  const rt = rhRuntime(siteKey);
-  if (auto && getActiveRhSessions(siteKey).length === 0) {
-    if (siteKey === getActiveSite()) updateRhAutopostStatus();
-    return { ok: false, error: 'no_active_rh' };
-  }
+async function postRhAnnouncement({ auto = false, session = null } = {}) {
+  const target = session || getSelectedRhSession();
 
   if (auto) {
-    const sessions = getActiveRhSessions(siteKey).filter((s) => (s.chatMessage || '').trim());
-    if (sessions.length) {
-      let lastRes = { ok: true };
-      for (let i = 0; i < sessions.length; i++) {
-        lastRes = await postRhSessionMessage(sessions[i], sessions[i].chatMessage, { auto: true });
-        if (!lastRes.ok) break;
-        if (i < sessions.length - 1) await new Promise((r) => setTimeout(r, 500));
-      }
-      if (lastRes.ok) {
-        rt.lastSent = Date.now();
-      }
-      if (isRhAutopostEnabled(siteKey) && getRhAutopostIntervalMinutes(siteKey) > 0) {
-        scheduleRhAutopost(siteKey);
-      }
-      if (!lastRes.ok && siteKey === getActiveSite()) {
-        const gameLabel = sessions[0]?.game ? `${sessions[0].game} RH — ` : '';
-        $('rhRecordStatus').textContent = `${gameLabel}Auto-RH fehlgeschlagen: ${lastRes.error} — Retry nach Intervall`;
-      }
-      if (siteKey === getActiveSite()) updateRhAutopostStatus();
-      return lastRes;
+    if (!target?.active) return { ok: false, error: 'no_active_rh' };
+    // Gespeicherter Text der RH; für die gerade angezeigte RH notfalls der Text im Feld.
+    let msg = (target.chatMessage || '').trim();
+    if (!msg && target.id === state.rhActiveId) msg = ($('rhChatMessage')?.value || '').trim();
+    const res = msg
+      ? await enqueueRhAutopostSend(target.site, () => postRhSessionMessage(target, msg, { auto: true }))
+      : { ok: false, error: 'empty_message' };
+    if (res.ok) target.autopostLastSent = Date.now();
+    scheduleRhAutopost(target);
+    if (!res.ok && target.id === state.rhActiveId) {
+      $('rhRecordStatus').textContent = `${target.game} RH — Auto-RH fehlgeschlagen: ${res.error} — Retry nach Intervall`;
     }
+    if (target.id === state.rhActiveId) updateRhAutopostStatus();
+    return res;
   }
 
-  const session = getSelectedRhSession();
   const msg = $('rhChatMessage')?.value.trim();
-  const res = await postRhSessionMessage(session, msg, { auto });
-  if (res.ok) {
-    rt.lastSent = Date.now();
-    if (
-      isRhAutopostEnabled(siteKey) &&
-      getRhAutopostIntervalMinutes(siteKey) > 0 &&
-      getActiveRhSessions(siteKey).length > 0
-    ) {
-      scheduleRhAutopost(siteKey);
-    }
+  const res = await postRhSessionMessage(target, msg, { auto: false });
+  if (res.ok && target?.active) {
+    target.autopostLastSent = Date.now();
+    scheduleRhAutopost(target);
   }
-  if (auto && isRhAutopostEnabled(siteKey) && getRhAutopostIntervalMinutes(siteKey) > 0 && getActiveRhSessions(siteKey).length > 0) {
-    scheduleRhAutopost(siteKey);
-  }
-  if (!res.ok && auto && siteKey === getActiveSite()) {
-    const gameLabel = session?.game ? `${session.game} RH — ` : '';
-    $('rhRecordStatus').textContent = `${gameLabel}Auto-RH fehlgeschlagen: ${res.error} — Retry nach Intervall`;
-  }
-  if (siteKey === getActiveSite()) updateRhAutopostStatus();
+  updateRhAutopostStatus();
   return res;
 }
 
@@ -1728,7 +1865,7 @@ function isVeri2(name) {
 
 /* ───────── Watchlist (pro Site) ───────── */
 const WATCH_INDEX_MAX = 120;
-const WATCH_SOURCE_LABEL = { hub: 'Hub', chat: 'Chat', analyse: 'Analyse', manual: 'Manuell' };
+const WATCH_SOURCE_LABEL = { hub: 'Hub', chat: 'Chat', analyse: 'Analyse', bot: 'Bot-Verdacht', manual: 'Manuell' };
 
 function siteKeyFromChatSource(chatSource) {
   return chatSource === 'eu' ? 'eu' : 'com';
@@ -1808,6 +1945,7 @@ function onWatchlistChanged() {
   syncWatchButtonUi();
   renderWatchlistPanel();
   window.AnalysePanel?.onWatchlistChanged?.();
+  window.BotSuspectsPanel?.onWatchlistChanged?.();
 }
 
 function syncWatchButtonUi() {
@@ -2094,37 +2232,57 @@ function renderChats(opts) {
 function renderRhBets() {
   const box = $('rhBetLog');
   const title = $('rhBetLogTitle');
+  const resetBtn = $('btnRhResetOrder');
   const session = getSelectedRhSession();
+  const manual = !!session?.manualOrder?.length;
   if (title) {
-    title.textContent = session ? `Wetten — ${session.game}` : 'Wetten (aufsteigend)';
+    title.textContent = session
+      ? `Wetten — ${session.game}${manual ? ' (Plätze manuell)' : ''}`
+      : 'Wetten (Platz 1 oben)';
   }
+  resetBtn?.classList.toggle('hidden', !manual || !session?.active);
   if (!box) return;
   if (!session) {
     box.innerHTML = '<div class="hint">Rollhunt auswählen oder neue RH starten.</div>';
     return;
   }
-  const highestMode = session.mode === 'highestMulti';
-  const leader = getRhLeader(session);
-  const rows = [...session.bets].sort((a, b) => {
-    const diff = (a.multiplier || 0) - (b.multiplier || 0);
-    return highestMode ? -diff : diff;
-  });
-  box.innerHTML =
-    rows
-      .map((b) => {
-        const multi = b.multiplier > 0 ? `${fmtMulti(b.multiplier)}x` : '?x';
-        const isLeader = leader && leader.betId === b.betId && leader.username === b.username;
-        const leaderCls = isLeader ? ' bet-leader' : '';
-        const hiddenCls = b.hidden ? ' bet-hidden' : '';
-        const hiddenMark = b.hidden ? '<span class="bet-hidden-mark" title="Versteckte Wette (Hidden)">●</span> ' : '';
-        const titleAttr = b.hidden
-          ? 'Versteckte Wette (zählt nicht für Führung; alle 30s erneut geprüft) — Klick = Bet-ID kopieren'
-          : isLeader
-            ? 'Aktuelle Führung — Klick = Bet-ID kopieren'
-            : 'Klick = Bet-ID kopieren';
-        return `<div class="bet-row${leaderCls}${hiddenCls}" data-bet-id="${esc(b.betId || '')}" data-copy="${esc(b.betId || '')}" title="${esc(titleAttr)}">${hiddenMark}${multi} — ${esc(b.game)} — <span class="bet-id-label">${esc(b.betId || b.casinoId || '')}</span> — @${esc(b.username)}</div>`;
-      })
-      .join('') || '<div class="hint">Keine Wetten in dieser Session.</div>';
+  const editable = !!session.active;
+  const ranked = getRhRankedBets(session);
+  const hiddenBets = session.bets.filter((b) => b.hidden);
+  const sid = esc(session.id);
+
+  const rowHtml = (b, place) => {
+    const key = esc(rhBetKey(b));
+    const multi = b.multiplier > 0 ? `${fmtMulti(b.multiplier)}x` : '?x';
+    const isLeader = place === 1;
+    const leaderCls = isLeader ? ' bet-leader' : '';
+    const hiddenCls = b.hidden ? ' bet-hidden' : '';
+    const hiddenMark = b.hidden ? '<span class="bet-hidden-mark" title="Versteckte Wette (Hidden)">●</span> ' : '';
+    const placeHtml = `<span class="bet-place">${place ? `${place}.` : '–'}</span>`;
+    const titleAttr = b.hidden
+      ? 'Versteckte Wette (zählt nicht für Führung; alle 30s erneut geprüft) — Klick = Bet-ID kopieren'
+      : isLeader
+        ? 'Aktuelle Führung — Klick = Bet-ID kopieren'
+        : 'Klick = Bet-ID kopieren';
+    let tools = '';
+    if (editable) {
+      const spacer = '<span class="bet-tool-spacer"></span>';
+      const up =
+        place > 1
+          ? `<button type="button" class="bet-tool" data-rh-bet-action="up" data-key="${key}" data-sid="${sid}" title="Einen Platz hoch">▲</button>`
+          : spacer;
+      const down =
+        place && place < ranked.length
+          ? `<button type="button" class="bet-tool" data-rh-bet-action="down" data-key="${key}" data-sid="${sid}" title="Einen Platz runter">▼</button>`
+          : spacer;
+      const remove = `<button type="button" class="bet-tool bet-tool-remove" data-rh-bet-action="remove" data-key="${key}" data-sid="${sid}" title="Wette aus dieser RH entfernen">×</button>`;
+      tools = `<span class="bet-tools">${up}${down}${remove}</span>`;
+    }
+    return `<div class="bet-row${leaderCls}${hiddenCls}" data-bet-id="${esc(b.betId || '')}" data-copy="${esc(b.betId || '')}" title="${esc(titleAttr)}">${placeHtml}<span class="bet-text">${hiddenMark}${multi} — ${esc(b.game)} — <span class="bet-id-label">${esc(b.betId || b.casinoId || '')}</span> — @${esc(b.username)}</span>${tools}</div>`;
+  };
+
+  const html = ranked.map((b, i) => rowHtml(b, i + 1)).join('') + hiddenBets.map((b) => rowHtml(b, 0)).join('');
+  box.innerHTML = html || '<div class="hint">Keine Wetten in dieser Session.</div>';
   updateRhLeaderPostUi();
 }
 
@@ -3854,7 +4012,7 @@ async function processBetForRh(line) {
       multiplier = normMulti(Number(res.data.multiplier) || multiplier);
       amount = res.data.amount != null ? Number(res.data.amount) : null;
       betHidden = !!res.data.hidden;
-      state.betCache[cacheKey] = { game, multiplier, amount, hidden: betHidden };
+      rememberBetCache(cacheKey, { game, multiplier, amount, hidden: betHidden });
     }
   }
 
@@ -3862,7 +4020,6 @@ async function processBetForRh(line) {
 
   const casinoId = normalizeRhCasinoTag(line.betId);
   let anyHit = false;
-  let minMultiHit = false;
 
   for (const session of activeSessions) {
     if (!gameMatches(game, session.game)) continue;
@@ -3873,11 +4030,11 @@ async function processBetForRh(line) {
     const hidden = betHidden;
     const bet = { username: line.username, betId: line.betId, game, multiplier, amount, hidden, casinoId, ts: line.ts };
     const dup = session.bets.some((x) => x.betId === bet.betId && x.username === bet.username);
-    if (dup) continue;
+    if (dup || isRhBetRemoved(session, bet)) continue;
 
     session.bets.push(bet);
     anyHit = true;
-    if (!highestMode) minMultiHit = true;
+    if (!highestMode) stopRhAutopostOnHit(session, `${session.game} RH — Treffer @${line.username}`);
 
     const logLine = `${new Date().toLocaleString()} | ${session.game} RH | ${hidden ? '[versteckt] ' : ''}${fmtMulti(multiplier)}x | ${game} | ${casinoId} | @${line.username}`;
     await modHub.appendLog(logLine, { site: session.site || getActiveSite() });
@@ -3888,9 +4045,6 @@ async function processBetForRh(line) {
   if (anyHit) {
     line.rhHit = true;
     state.hitKeys.add(`${line.username}|${line.ts}`);
-    if (minMultiHit) {
-      stopRhAutopostOnHit(`${game} RH — Treffer @${line.username}`, site);
-    }
     renderRhSessionsList();
     if (getSelectedRhSession()) refreshRhStatusLine();
     if (betHidden) syncRhHiddenPollTimer();
@@ -3972,8 +4126,8 @@ function processLiveMessageBatch(messages, { baseTs, source } = {}) {
     const line = ingestLiveMessageSync(messages[i], { receivedAt: ts0 + i, chatSource });
     if (line.betId) enqueueRhBet(line);
   }
-  renderChats();
-  renderHubIndexes();
+  // Mehrere Batches pro Frame zusammenfassen statt jedes Mal sofort zu rendern.
+  LiveChat.scheduleRender(renderHubIndexes);
 }
 
 function wireTabs() {
@@ -3983,11 +4137,18 @@ function wireTabs() {
       document.querySelectorAll('.panel-view').forEach((p) => p.classList.remove('active'));
       btn.classList.add('active');
       $(`panel-${btn.dataset.tab}`).classList.add('active');
+      if (btn.dataset.tab === 'hub' || btn.dataset.tab === 'rh') {
+        // Chat-Box im versteckten Tab wurde nicht mitgerendert — jetzt nachholen.
+        renderChats();
+      }
       if (btn.dataset.tab === 'wetten') {
         ensureConvRates().then(() => renderBetsTable());
       }
       if (btn.dataset.tab === 'analyse') {
         window.AnalysePanel?.onTabShow?.();
+      }
+      if (btn.dataset.tab === 'bots') {
+        window.BotSuspectsPanel?.onTabShow?.();
       }
       if (btn.dataset.tab === 'automute') {
         window.AutomutePanel?.onTabShow?.();
@@ -4473,7 +4634,9 @@ function wireHub() {
   $('btnRhSendChat')?.addEventListener('click', () => postRhAnnouncement());
   $('btnRhSaveSession')?.addEventListener('click', () => saveRhSessionSettings());
 
-  $('rhAutopostEnabled')?.addEventListener('change', () => persistRhAutopostSettings());
+  $('rhAutopostEnabled')?.addEventListener('change', () =>
+    persistRhAutopostSettings({ resume: !!$('rhAutopostEnabled')?.checked })
+  );
   $('rhAutopostInterval')?.addEventListener('change', () => persistRhAutopostSettings());
   $('rhAutopostStopOnHit')?.addEventListener('change', () => persistRhAutopostSettings());
 }
@@ -4599,6 +4762,10 @@ function wireRh() {
       startedAt: Date.now(),
       chatMessage: ($('rhChatMessage')?.value || '').trim()
     };
+    // Eigener Autopost-Timer pro RH (Werte aus dem Formular übernehmen).
+    applyRhAutopostFormToSession(session);
+    session.autopostLastSent = 0;
+    session.autopostPaused = false;
 
     if (highestMode) {
       session.timerMinutes = Math.max(0, Number($('rhTimerMinutes')?.value) || 0);
@@ -4634,7 +4801,6 @@ function wireRh() {
     syncRhCrashLive();
     refreshRhStatusLine();
     setRhStopButtonsEnabled(true);
-    resetRhAutopostHitPause();
     syncRhAutopostTimer();
   });
 
@@ -4660,7 +4826,20 @@ function wireRh() {
     refreshRhStatusLine();
   });
 
+  $('btnRhResetOrder')?.addEventListener('click', () => resetRhBetOrder());
+
   $('rhBetLog')?.addEventListener('click', (e) => {
+    const tool = e.target.closest('[data-rh-bet-action]');
+    if (tool) {
+      e.stopPropagation();
+      const sid = tool.getAttribute('data-sid');
+      const key = tool.getAttribute('data-key');
+      const action = tool.getAttribute('data-rh-bet-action');
+      if (action === 'remove') void removeRhBet(sid, key);
+      else if (action === 'up') void moveRhBet(sid, key, -1);
+      else if (action === 'down') void moveRhBet(sid, key, 1);
+      return;
+    }
     const row = e.target.closest('.bet-row');
     if (!row) return;
     const t = row.getAttribute('data-copy');

@@ -705,7 +705,7 @@ function broadcastLiveBatch(batch, source) {
       if (!m || !m.username) continue;
       fileLogs.logLiveMessage(dir, m, site);
     }
-    fileLogs.flushAll();
+    // Schreib-Queue flusht selbst nach 400 ms (gebündelt) — nicht bei jedem Batch sync schreiben.
   }
   if (!mainWin || mainWin.isDestroyed()) return;
   mainWin.webContents.send('modhub-live-messages', { messages: batch, source });

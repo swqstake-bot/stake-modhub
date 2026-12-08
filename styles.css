@@ -1952,6 +1952,59 @@ body.site-eu .site-tab[data-site="eu"].active {
   border-left: 3px solid var(--stake-success);
 }
 
+.bet-log .bet-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bet-log .bet-place {
+  min-width: 22px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.bet-log .bet-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bet-log .bet-tools {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+
+.bet-log .bet-row:hover .bet-tools {
+  opacity: 1;
+}
+
+.bet-log .bet-tool,
+.bet-log .bet-tool-spacer {
+  width: 22px;
+  height: 22px;
+}
+
+.bet-log .bet-tool {
+  padding: 0;
+  font-size: 11px;
+  line-height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.bet-log .bet-tool-remove {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bet-log .bet-tool-remove:hover {
+  background: #e74c3c;
+  color: #fff;
+}
+
 .bet-hidden-mark {
   color: #e74c3c;
   font-weight: 700;
@@ -3951,4 +4004,57 @@ button.linklike:hover:not(:disabled) {
 
 .analyse-stat-dl dd {
   margin: 0;
+}
+
+/* ---- Bot-Verdacht ---- */
+.tab-count-bot {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+.bot-level {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.bot-level-high {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+.bot-level-mid {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fcd34d;
+}
+.bot-level-low {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+.bot-table .bot-row {
+  cursor: pointer;
+}
+.bot-table .bot-row.is-selected td {
+  background: rgba(0, 212, 255, 0.08);
+}
+.bot-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.bot-actions button + button {
+  margin-left: 4px;
+}
+.bot-reasons {
+  margin: 4px 0 8px 18px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bot-ignored button {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }

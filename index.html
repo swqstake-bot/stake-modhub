@@ -48,6 +48,7 @@
     <button class="tab" data-tab="automsg">Automsg</button>
     <button class="tab" data-tab="automute">Automute</button>
     <button class="tab" data-tab="analyse">Analyse</button>
+    <button class="tab" data-tab="bots" title="User mit Bot-typischem Verhalten: fester Takt, gleiche Nachrichten, Satzlisten">Bot-Verdacht <span id="tabBotCount" class="tab-count tab-count-bot hidden">0</span></button>
     <button class="tab" data-tab="watchlist">Watchlist <span id="tabWatchCount" class="tab-count hidden">0</span></button>
     <button class="tab" data-tab="settings">Settings</button>
   </nav>
@@ -329,7 +330,7 @@
             </div>
           </section>
           <section class="rh-pane-section">
-            <div class="panel-head"><h3 id="rhBetLogTitle">Wetten (aufsteigend)</h3></div>
+            <div class="panel-head"><h3 id="rhBetLogTitle">Wetten (Platz 1 oben)</h3><button type="button" id="btnRhResetOrder" class="sm hidden" title="Manuelle Platzierung verwerfen und wieder nach Multi sortieren">↺ Auto-Sortierung</button></div>
             <div id="rhBetLog" class="chat-box chat-box-rh-bets bet-log"></div>
           </section>
         </div>
@@ -550,6 +551,86 @@
             <button type="button" id="btnAnalyseWatch" class="sm hub-watch-btn" title="User auf die Watchlist setzen — neue Nachrichten erscheinen im Hub in der Watch-Box">👁 Watchlist</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="panel-bots" class="panel-view">
+      <div class="panel analyse-panel bot-panel">
+        <div class="panel-head">
+          <h2>Bot-Verdacht</h2>
+          <div class="row-inline analyse-toolbar">
+            <label class="analyse-mode-label">Zeitfenster
+              <select id="botHours">
+                <option value="1">letzte 1 h</option>
+                <option value="3">letzte 3 h</option>
+                <option value="6" selected>letzte 6 h</option>
+                <option value="12">letzte 12 h</option>
+                <option value="24">letzte 24 h</option>
+                <option value="48">letzte 48 h</option>
+              </select>
+            </label>
+            <label class="analyse-mode-label">Ab Stufe
+              <select id="botMinLevel">
+                <option value="niedrig">niedrig</option>
+                <option value="mittel">mittel</option>
+                <option value="hoch">hoch</option>
+              </select>
+            </label>
+            <label class="check" title="Alle 2 Minuten neu prüfen, solange der Tab offen ist"><input type="checkbox" id="botAuto" checked /> Auto</label>
+            <button type="button" id="btnBotScan" class="primary sm">Jetzt prüfen</button>
+          </div>
+        </div>
+        <p id="botStatus" class="status-line hint">Prüft die Chat-Logs aus <code>Datengrube/</code> auf Bot-Muster.</p>
+        <div class="analyse-block">
+          <div class="analyse-table-wrap">
+            <table class="hist-table analyse-table bot-table">
+              <thead>
+                <tr>
+                  <th title="Verdachtsstufe und Punkte (0–100)">Stufe</th>
+                  <th>User</th>
+                  <th class="num" title="Nachrichten im Zeitfenster">Msgs</th>
+                  <th title="Gleichmäßige Abstände zwischen den Nachrichten">Takt</th>
+                  <th title="Gleiche/fast gleiche Nachrichten oder wiederkehrende Satzfolgen">Muster</th>
+                  <th class="num">Zuletzt</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="botTableBody">
+                <tr><td colspan="7" class="hint">Noch nicht geprüft.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="botDetail" class="panel compact analyse-detail hidden">
+          <div class="panel-head">
+            <h3 id="botDetailTitle">User</h3>
+            <button type="button" id="btnBotDetailClose" class="sm">Schließen</button>
+          </div>
+          <div id="botDetailChips" class="analyse-chips"></div>
+          <ul id="botDetailReasons" class="bot-reasons"></ul>
+          <p class="hint analyse-detail-msgs-hint">Letzte Nachrichten (neueste oben, gelb = Abstand zur vorigen):</p>
+          <ul id="botDetailMsgs" class="analyse-msg-list"></ul>
+          <div class="row-inline analyse-detail-actions">
+            <button type="button" id="btnBotDetailHub" class="sm primary">Mod Action</button>
+            <button type="button" id="btnBotDetailWatch" class="sm hub-watch-btn">👁 Watchlist</button>
+            <button type="button" id="btnBotDetailIgnore" class="sm">Ignorieren</button>
+          </div>
+        </div>
+
+        <details class="analyse-stat-legend">
+          <summary>Wie wird geprüft?</summary>
+          <dl class="analyse-stat-dl">
+            <dt>Takt</dt><dd>Längste Serie gleicher Abstände (±2 s bzw. ±8 %), ausgelassene Posts (2×/3× Takt) zählen mit. Dazu der Anteil der Abstände im Band ±30 % um den Median: echte User liegen meist unter 45 %, Bots bei 80–100 %. Erst ab 12 Abständen über 2 h (oder 30 Abständen über 45 min).</dd>
+            <dt>Muster</dt><dd>Gleiche oder fast gleiche Nachrichten (Zahlen, @Namen, Emojis, Bet-IDs werden vereinheitlicht, Ähnlichkeit ab 72 %). gz/gg/moin und reine Bet-Shares zählen nicht. „Satzliste“: dieselben Sätze kommen in derselben Reihenfolge wieder.</dd>
+            <dt>Zusatz</dt><dd>Dauerbetrieb (≥ 6 h, in ≥ 90 % aller 30-min-Blöcke) und keine @-Antworten zählen nur zusammen mit Takt oder Muster.</dd>
+            <dt>Stufen</dt><dd>niedrig ab 35, mittel ab 50, hoch ab 70 Punkten. Bewertet werden nur User mit ≥ 8 Nachrichten im Zeitfenster. Trivia, Race, Rain-Bot und Tips werden übersprungen. Der Tab-Zähler zeigt mittel + hoch.</dd>
+          </dl>
+        </details>
+        <details class="analyse-stat-legend">
+          <summary>Ignoriert (<span id="botIgnoreCount">0</span>)</summary>
+          <div id="botIgnoreList" class="analyse-chips"></div>
+        </details>
       </div>
     </section>
 
@@ -876,6 +957,7 @@
   <script src="./renderer/mod-chat.js"></script>
   <script src="./renderer/live-chat.js"></script>
   <script src="./renderer/analyse.js"></script>
+  <script src="./renderer/bot-suspects.js"></script>
   <script src="./renderer/automute-defaults.js"></script>
   <script src="./renderer/notify-sounds.js"></script>
   <script src="./renderer/automute-panel.js"></script>

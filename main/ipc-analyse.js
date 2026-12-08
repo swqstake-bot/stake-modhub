@@ -3,6 +3,8 @@
  * @param {import('electron').IpcMain} ipcMain
  * @param {{ getDataDir: (site?: string) => string, analyseEngine: { runAnalyse: Function, listChatLogFiles: Function } }} deps
  */
+const { runBotScan } = require('../lib/analyse/bot-scan');
+
 function registerAnalyseIpc(ipcMain, { getDataDir, analyseEngine }) {
   let runSeq = 0;
 
@@ -44,6 +46,20 @@ function registerAnalyseIpc(ipcMain, { getDataDir, analyseEngine }) {
         }
       });
     });
+  });
+
+  ipcMain.handle('modhub-botscan-run', async (_e, options = {}) => {
+    try {
+      const site = resolveSite(options);
+      const result = runBotScan(getDataDir(site), {
+        hours: options.hours,
+        ignoreUsers: Array.isArray(options.ignoreUsers) ? options.ignoreUsers : []
+      });
+      if (result && typeof result === 'object') result.site = site;
+      return result;
+    } catch (err) {
+      return { ok: false, error: err.message || String(err) };
+    }
   });
 
   ipcMain.handle('modhub-analyse-list-files', async (_e, options = {}) => {

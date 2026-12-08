@@ -12,8 +12,6 @@
 
   function init(context) {
     ctx = context;
-    ctx.state.chatDomHeadUid = null;
-    ctx.state.chatDomCount = 0;
   }
 
   function isChatAutoscrollEnabled() {
@@ -21,9 +19,18 @@
     return el ? el.checked : true;
   }
 
-  function getEffectiveChatStoreMax() {
-    if (!isChatAutoscrollEnabled()) return Infinity;
+  function getConfiguredChatMax() {
     return Number(getCtx().state.settings.maxChatRows) || 1000;
+  }
+
+  /**
+   * Speicher-Obergrenze pro Site. Ohne Autoscroll (Chat pausiert zum Lesen) etwas
+   * großzügiger, aber nie unbegrenzt — sonst wächst Speicher + DOM über Stunden.
+   */
+  function getEffectiveChatStoreMax() {
+    const max = getConfiguredChatMax();
+    if (!isChatAutoscrollEnabled()) return Math.max(max * 3, 3000);
+    return max;
   }
 
   function lineSiteKey(line) {
@@ -46,7 +53,6 @@
 
   function getChatLinesForDisplay(lines) {
     const siteLines = getSiteChatLines(lines);
-    if (!isChatAutoscrollEnabled()) return siteLines;
     const max = getEffectiveChatStoreMax();
     if (!Number.isFinite(max) || siteLines.length <= max) return siteLines;
     return siteLines.slice(-max);
@@ -132,9 +138,14 @@
     ensureLineUid(line);
     line.idx = state.chatLines.length;
     state.chatLines.push(line);
-    const max = getEffectiveChatStoreMax();
-    if (Number.isFinite(max)) {
-      trimChatStoreForSite(lineSiteKey(line), max);
+    // Nicht bei jeder Nachricht das ganze Array umbauen: erst ab +25 Zeilen kappen.
+    // Die Anzeige ist trotzdem exakt begrenzt (getChatLinesForDisplay schneidet).
+    const site = lineSiteKey(line);
+    if (!state.chatPushSinceTrim) state.chatPushSinceTrim = { com: 0, eu: 0 };
+    state.chatPushSinceTrim[site] += 1;
+    if (state.chatPushSinceTrim[site] >= 25) {
+      state.chatPushSinceTrim[site] = 0;
+      trimChatStoreForSite(site, getEffectiveChatStoreMax());
     }
     return line;
   }
@@ -214,29 +225,28 @@
     return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}</div>`;
   }
 
-  function needsFullChatRender(displayLines) {
-    const { state } = getCtx();
-    if (!displayLines.length) {
-      state.chatDomHeadUid = null;
-      state.chatDomCount = 0;
-      return true;
-    }
-    const headUid = displayLines[0].uid;
-    if (state.chatDomHeadUid == null || state.chatDomCount === 0) return true;
-    if (headUid !== state.chatDomHeadUid) return true;
-    if (displayLines.length < state.chatDomCount) return true;
-    return false;
+  /* ── DOM-Zustand pro Chat-Box (Hub + Rollhunt) ──
+   * uids steigen monoton. Neue Zeilen werden nur angehängt, alte oben entfernt —
+   * ein Voll-Render passiert nur bei Filter, forceFull, invalidate oder Lücken.
+   * Boxen in nicht sichtbaren Tabs werden gar nicht gerendert, nur als "dirty" markiert. */
+  function boxState(el) {
+    if (!el._chatDom) el._chatDom = { firstUid: null, lastUid: null, count: 0, dirty: true };
+    return el._chatDom;
   }
 
-  function renderChatBox(el, lines, opts = {}) {
+  function isBoxVisible(el) {
+    const panel = el.closest('.panel-view');
+    return !panel || panel.classList.contains('active');
+  }
+
+  function renderChatBox(el, meta) {
     if (!el) return;
-    const { state } = getCtx();
-    const autoscroll = opts.autoscroll !== false && isChatAutoscrollEnabled();
+    const autoscroll = isChatAutoscrollEnabled();
     const prevTop = el.scrollTop;
     let anchorUid = null;
     let anchorOffset = 0;
     if (!autoscroll) {
-      for (const child of el.querySelectorAll('.chat-line[data-uid]')) {
+      for (const child of el.children) {
         const top = child.offsetTop;
         if (top + child.offsetHeight > prevTop + 1) {
           anchorUid = child.getAttribute('data-uid');
@@ -245,16 +255,17 @@
         }
       }
     }
-    const meta = getDisplayChatLines(lines);
     const slice = meta.lines;
-    slice.forEach(ensureLineUid);
     if (!slice.length && meta.keyword) {
       el.innerHTML = formatChatFilterEmptyHtml(meta.keyword);
     } else {
       el.innerHTML = slice.map((m) => formatChatLineHtml(m)).join('');
     }
-    state.chatDomHeadUid = slice[0]?.uid ?? null;
-    state.chatDomCount = slice.length;
+    const st = boxState(el);
+    st.firstUid = slice[0]?.uid ?? null;
+    st.lastUid = slice.length ? slice[slice.length - 1].uid : null;
+    st.count = slice.length;
+    st.dirty = false;
     if (autoscroll) {
       el.scrollTop = el.scrollHeight;
     } else if (anchorUid != null) {
@@ -265,72 +276,132 @@
     }
   }
 
-  function appendChatBoxLines(el, newLines, displayLines) {
-    if (!el || !newLines.length) return;
-    const { state } = getCtx();
-    const autoscroll = isChatAutoscrollEnabled();
-    const maxDisplay = getEffectiveChatStoreMax();
-    const frag = document.createDocumentFragment();
-    const wrap = document.createElement('div');
-    wrap.innerHTML = newLines.map((m) => formatChatLineHtml(m)).join('');
-    while (wrap.firstChild) frag.appendChild(wrap.firstChild);
-    el.appendChild(frag);
+  /** true = inkrementell möglich (DOM passt noch zur Liste). */
+  function canAppend(st, displayLines) {
+    if (st.dirty || st.lastUid == null || st.count === 0 || !displayLines.length) return false;
+    const first = displayLines[0].uid;
+    const last = displayLines[displayLines.length - 1].uid;
+    // Letzte gerenderte Zeile muss noch in der Liste sein (sonst kam mehr als ein ganzer Puffer neu).
+    return st.lastUid >= first && st.lastUid <= last;
+  }
 
-    if (autoscroll && Number.isFinite(maxDisplay) && displayLines.length > maxDisplay) {
-      const trim = displayLines.length - maxDisplay;
-      const children = el.querySelectorAll('.chat-line');
-      for (let i = 0; i < trim && children[i]; i++) {
-        children[i].remove();
+  function appendChatBoxLines(el, displayLines) {
+    const st = boxState(el);
+    const autoscroll = isChatAutoscrollEnabled();
+    const firstUid = displayLines[0].uid;
+
+    // Neue Zeilen = alles nach der zuletzt gerenderten uid (von hinten suchen).
+    let i = displayLines.length;
+    while (i > 0 && displayLines[i - 1].uid > st.lastUid) i--;
+    const newLines = displayLines.slice(i);
+
+    // Oben herausgefallene Zeilen aus dem DOM entfernen.
+    let removed = 0;
+    if (st.firstUid != null && st.firstUid < firstUid) {
+      const h0 = autoscroll ? 0 : el.scrollHeight;
+      let child = el.firstElementChild;
+      while (child) {
+        const uid = Number(child.getAttribute('data-uid'));
+        if (!(uid < firstUid)) break;
+        const next = child.nextElementSibling;
+        child.remove();
+        removed++;
+        child = next;
+      }
+      if (!autoscroll && removed) {
+        // Lesestelle halten, wenn oben Zeilen wegfallen.
+        el.scrollTop = Math.max(0, el.scrollTop - (h0 - el.scrollHeight));
       }
     }
 
-    state.chatDomHeadUid = displayLines[0]?.uid ?? null;
-    state.chatDomCount = Number.isFinite(maxDisplay)
-      ? Math.min(displayLines.length, autoscroll ? maxDisplay : displayLines.length)
-      : displayLines.length;
+    if (newLines.length) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = newLines.map((m) => formatChatLineHtml(m)).join('');
+      el.appendChild(tpl.content);
+    }
 
-    if (autoscroll) {
+    st.firstUid = firstUid;
+    st.lastUid = displayLines[displayLines.length - 1].uid;
+    st.count = st.count - removed + newLines.length;
+
+    if (autoscroll && (newLines.length || removed)) {
       el.scrollTop = el.scrollHeight;
     }
   }
 
-  function renderChats(opts = {}) {
-    const { $, state } = getCtx();
-    const meta = getDisplayChatLines(state.chatLines);
-    const displayLines = meta.lines;
-    displayLines.forEach(ensureLineUid);
-    updateChatFilterStatus(meta);
-
-    const live = $('liveChat');
-    const rh = $('rhLiveChat');
-    const forceFull = !!opts.forceFull || !!meta.keyword;
-
-    if (forceFull || needsFullChatRender(displayLines)) {
-      renderChatBox(live, state.chatLines);
-      renderChatBox(rh, state.chatLines);
+  function renderOneBox(el, meta, forceFull) {
+    if (!el) return;
+    const st = boxState(el);
+    if (!isBoxVisible(el)) {
+      st.dirty = true; // beim nächsten Anzeigen voll rendern
       return;
     }
-
-    const prevCount = state.chatDomCount || 0;
-    const newLines = displayLines.slice(prevCount);
-    if (!newLines.length) {
+    if (forceFull || !canAppend(st, meta.lines)) {
+      renderChatBox(el, meta);
       return;
     }
-
-    appendChatBoxLines(live, newLines, displayLines);
-    appendChatBoxLines(rh, newLines, displayLines);
+    appendChatBoxLines(el, meta.lines);
   }
 
+  function renderChats(opts = {}) {
+    const { $, state } = getCtx();
+    if (renderScheduled) {
+      cancelScheduled();
+    }
+    const meta = getDisplayChatLines(state.chatLines);
+    meta.lines.forEach(ensureLineUid);
+    updateChatFilterStatus(meta);
+    const forceFull = !!opts.forceFull || !!meta.keyword;
+    renderOneBox($('liveChat'), meta, forceFull);
+    renderOneBox($('rhLiveChat'), meta, forceFull);
+  }
+
+  /* Live-Batches zusammenfassen: höchstens ein Render pro Frame. */
+  let renderScheduled = null;
+  function cancelScheduled() {
+    if (renderScheduled == null) return;
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(renderScheduled.raf);
+    clearTimeout(renderScheduled.timeout);
+    renderScheduled = null;
+  }
+
+  function scheduleRender(after) {
+    if (after) pendingAfter.add(after);
+    if (renderScheduled) return;
+    const run = () => {
+      cancelScheduled();
+      renderChats();
+      const fns = [...pendingAfter];
+      pendingAfter.clear();
+      for (const fn of fns) {
+        try {
+          fn();
+        } catch (e) {
+          console.error('[LiveChat] after-render failed', e);
+        }
+      }
+    };
+    renderScheduled = {
+      raf: typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : null,
+      // Fallback, falls das Fenster im Hintergrund ist und rAF pausiert.
+      timeout: setTimeout(run, 1000)
+    };
+  }
+  const pendingAfter = new Set();
+
   function invalidateChatDom() {
-    const { state } = getCtx();
-    state.chatDomHeadUid = null;
-    state.chatDomCount = 0;
+    const { $ } = getCtx();
+    for (const id of ['liveChat', 'rhLiveChat']) {
+      const el = $(id);
+      if (el) boxState(el).dirty = true;
+    }
   }
 
   global.LiveChat = {
     init,
     pushChatLine,
     renderChats,
+    scheduleRender,
     invalidateChatDom,
     getChatLinesForDisplay,
     getDisplayChatLines

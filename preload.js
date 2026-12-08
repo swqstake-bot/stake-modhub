@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('modHub', {
   scoreLiveMessage: (input) => ipcRenderer.sendSync('modhub-live-flag', input || {}),
   analyseRun: (opts) => ipcRenderer.invoke('modhub-analyse-run', opts || {}),
   analyseListFiles: (opts) => ipcRenderer.invoke('modhub-analyse-list-files', opts || {}),
+  botScanRun: (opts) => ipcRenderer.invoke('modhub-botscan-run', opts || {}),
   onAnalyseProgress: (handler) => {
     const w = (_e, p) => handler(p);
     ipcRenderer.on('modhub-analyse-progress', w);

@@ -46,3 +46,23 @@ describe('data-path migration', () => {
     assert.ok(!fs.existsSync(path.join(root, 'HashIP_All.csv')));
   });
 });
+
+describe('Muted_Users.csv mit Semikolon im Grund', () => {
+  it('liest Grund und Dauer korrekt, auch bei alten 5-Spalten-Zeilen', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const assert = require('node:assert/strict');
+    const dataFiles = require('../lib/data-files');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muted-'));
+    fs.writeFileSync(
+      path.join(dir, 'Muted_Users.csv'),
+      'Timestamp;User;MuteMessage;Period\n20.10.2026, 23:34:37;Sriramx;Begging; Chat Jumping;1 day\n3.7.2026, 22:44:09;Boles21;Low Quality Chat Spamm;4 hours\n'
+    );
+    const { muted } = dataFiles.loadMutedWarned(dir);
+    assert.equal(muted[0].message, 'Begging, Chat Jumping');
+    assert.equal(muted[0].period, '1 day');
+    assert.equal(muted[1].message, 'Low Quality Chat Spamm');
+    assert.equal(muted[1].period, '4 hours');
+  });
+});
