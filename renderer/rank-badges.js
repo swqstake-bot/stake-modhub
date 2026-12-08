@@ -25,7 +25,13 @@
     ['wagered(1b)', 'obsidian'],
     ['wagered(2.5b)', 'obsidian2'],
     ['wagered(5b)', 'opal'],
-    ['wagered(10b)', 'opal2']
+    ['wagered(10b)', 'opal2'],
+    ['wagered(1000m)', 'obsidian'],
+    ['wagered(2500m)', 'obsidian2'],
+    ['wagered(5000m)', 'opal'],
+    ['wagered(10000m)', 'opal2'],
+    ['wagered(25000m)', 'plutonium'],
+    ['wagered(25b)', 'plutonium']
   ];
 
   const FALLBACK_LABEL = {
@@ -47,8 +53,19 @@
     obsidian: 'O',
     obsidian2: 'O2',
     opal: 'Op',
-    opal2: 'Op2'
+    opal2: 'Op2',
+    plutonium: 'Pu'
   };
+
+  /** Kurzlabel für den Fallback-Chip, auch wenn die Asset-Liste den rohen Flag-Namen als Schlüssel hat. */
+  function fallbackLabelFor(flag) {
+    const f = normalizeFlag(flag);
+    if (FALLBACK_LABEL[f]) return FALLBACK_LABEL[f];
+    for (const [needle, key] of FLAG_ALIASES) {
+      if (f === needle && FALLBACK_LABEL[key]) return FALLBACK_LABEL[key];
+    }
+    return '';
+  }
 
   function defaultEsc(s) {
     return String(s ?? '')
@@ -167,7 +184,7 @@
       return `<img class="chat-rank-badge" src="./assets/rank-badges/${esc(asset.file)}" alt="${esc(asset.label || primary)}" title="${esc(primary)}" loading="lazy" decoding="async">`;
     }
 
-    const label = FALLBACK_LABEL[key] || primary.slice(0, 3).toUpperCase();
+    const label = fallbackLabelFor(primary) || FALLBACK_LABEL[key] || primary.slice(0, 3).toUpperCase();
     return `<span class="chat-rank-fallback" title="${esc(primary)}">${esc(label)}</span>`;
   }
 

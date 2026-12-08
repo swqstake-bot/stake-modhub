@@ -84,7 +84,8 @@
   async function persistToggles() {
     ctx.state.settings = await ctx.modHub.saveSettings({
       automuteEnabled: $('automuteTabEnabled')?.checked !== false,
-      automuteDryRun: $('automuteTabDryRun')?.checked !== false
+      automuteDryRun: $('automuteTabDryRun')?.checked !== false,
+      automuteLearnedBegging: $('automuteTabLearnedBegging')?.checked === true
     });
     refreshStatus();
   }
@@ -141,7 +142,7 @@
       const res = await ctx.modHub.automuteLog(25, {
         site: ctx.state?.activeSite === 'eu' ? 'eu' : 'com'
       });
-      const log = (res?.log || []).filter((e) => (e.ok || e.dryRun) && (e.preview || e.username));
+      const log = (res?.log || []).filter((e) => (e.ok || e.dryRun || e.suggestion) && (e.preview || e.username));
       if (!log.length) {
         el.innerHTML = '<p class="hint">Noch keine Automutes.</p>';
         return;
@@ -154,9 +155,9 @@
             hour: '2-digit',
             minute: '2-digit'
           });
-          const mode = e.dryRun ? 'dry' : 'live';
-          const modeLabel = e.dryRun ? 'Dry-Run' : 'Gemuted';
-          const duration = e.expire || '—';
+          const mode = e.suggestion ? 'suggest' : e.dryRun ? 'dry' : 'live';
+          const modeLabel = e.suggestion ? 'Vorschlag' : e.dryRun ? 'Dry-Run' : 'Gemuted';
+          const duration = e.suggestion ? 'nicht gemutet' : e.expire || '—';
           const strike = e.strike != null ? `Strike ${e.strike}` : '';
           const msg = e.preview || '—';
           return `<div class="automute-recent-item automute-recent-item--${mode}">
@@ -298,6 +299,7 @@
     const s = activeHub();
     if ($('automuteTabEnabled')) $('automuteTabEnabled').checked = s.automuteEnabled !== false;
     if ($('automuteTabDryRun')) $('automuteTabDryRun').checked = s.automuteDryRun !== false;
+    if ($('automuteTabLearnedBegging')) $('automuteTabLearnedBegging').checked = s.automuteLearnedBegging === true;
     ensureRulesLoaded();
     renderRuleList();
     refreshStatus();

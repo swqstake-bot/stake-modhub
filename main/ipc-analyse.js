@@ -4,6 +4,8 @@
  * @param {{ getDataDir: (site?: string) => string, analyseEngine: { runAnalyse: Function, listChatLogFiles: Function } }} deps
  */
 const { runBotScan } = require('../lib/analyse/bot-scan');
+const { listMuteEvidence } = require('../lib/mute-evidence-store');
+const { botHistory } = require('../lib/analyse/bot-history');
 
 function registerAnalyseIpc(ipcMain, { getDataDir, analyseEngine }) {
   let runSeq = 0;
@@ -57,6 +59,30 @@ function registerAnalyseIpc(ipcMain, { getDataDir, analyseEngine }) {
       });
       if (result && typeof result === 'object') result.site = site;
       return result;
+    } catch (err) {
+      return { ok: false, error: err.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('modhub-botscan-history', async (_e, options = {}) => {
+    try {
+      const site = resolveSite(options);
+      const result = botHistory(getDataDir(site), Array.isArray(options.usernames) ? options.usernames : [], {
+        days: options.days
+      });
+      if (result && typeof result === 'object') result.site = site;
+      return result;
+    } catch (err) {
+      return { ok: false, error: err.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('modhub-mute-evidence-list', async (_e, options = {}) => {
+    try {
+      const site = resolveSite(options);
+      const username = String(options.username || '').trim();
+      if (!username) return { ok: false, error: 'no_username' };
+      return { ok: true, site, entries: listMuteEvidence(getDataDir(site), username) };
     } catch (err) {
       return { ok: false, error: err.message || String(err) };
     }

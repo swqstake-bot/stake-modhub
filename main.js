@@ -31,6 +31,7 @@ const {
 } = require('./lib/auto-update');
 const { closeBridgeWindow } = require('./lib/stake-http');
 const { registerAnalyseIpc } = require('./main/ipc-analyse');
+const muteEvidence = require('./lib/mute-evidence-store');
 
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
@@ -157,6 +158,7 @@ const autoMuteEngine = new AutoMuteEngine({
     const data = await client.muteUser(userId, expire, message);
     if (data?.muteUser?.name) {
       fileLogs.appendMuted(dataDir(siteKey), data.muteUser.name, message || '', expire || '');
+      saveMuteEvidence(siteKey, data.muteUser.name, message, expire, 'automute');
     }
     return data;
   },
@@ -173,11 +175,12 @@ const autoMuteEngine = new AutoMuteEngine({
   },
   getModNames: getModNamesForAutomute,
   getRelay: () => automuteRelay,
+  scoreLive: (input) => scoreLiveMessage(input),
   onAction: (entry) => {
     if (mainWin && !mainWin.isDestroyed()) {
       mainWin.webContents.send('modhub-automute-action', entry);
     }
-    const label = entry.dryRun ? '[dry-run]' : entry.ok ? '[muted]' : '[fail]';
+    const label = entry.suggestion ? '[vorschlag]' : entry.dryRun ? '[dry-run]' : entry.ok ? '[muted]' : '[fail]';
     console.log(`[automute] ${label} @${entry.username} · ${entry.ruleLabel} · Strike ${entry.strike} · ${entry.expire || entry.skipped || entry.error || ''}`);
   }
 });
@@ -198,6 +201,35 @@ function processAutomuteBatch(batch, site = 'com') {
     if (m.kind === 'text' && m.username) {
       autoMuteEngine.processMessage({ ...m, site });
     }
+  }
+}
+
+/** Beweise (Nachrichten der letzten 30 min) im Moment des Mutes sichern — nur ab jetzt, nie rückwirkend. */
+/** Rückfall-Radar zählt nur Mutes ab dem ersten Start dieser Funktion (swq: nur neue, keine alten). */
+function repeatOffendersSinceMs() {
+  const cur = Number(loadSettings().repeatOffendersSinceMs);
+  if (Number.isFinite(cur) && cur > 0) return cur;
+  const now = Date.now();
+  try {
+    saveSettings({ repeatOffendersSinceMs: now });
+  } catch (_) {
+    /* ignore */
+  }
+  return now;
+}
+
+function saveMuteEvidence(siteKey, username, reason, period, source) {
+  try {
+    fileLogs.flushAll?.();
+    muteEvidence.captureMuteEvidence(dataDir(siteKey), {
+      username,
+      reason: reason || '',
+      period: period || '',
+      source,
+      site: siteKey
+    });
+  } catch (e) {
+    console.error('[modhub] mute evidence failed:', e?.message || e);
   }
 }
 
@@ -1051,6 +1083,7 @@ function registerIpc() {
       const data = await client.muteUser(userId, expire, message);
       if (data?.muteUser?.name) {
         fileLogs.appendMuted(dataDir(siteKey), data.muteUser.name, message || '', expire || '');
+        saveMuteEvidence(siteKey, data.muteUser.name, message, expire, 'hub');
       }
       return { ok: true, data };
     } catch (e) {
@@ -1195,7 +1228,7 @@ function registerIpc() {
 
   ipcMain.handle('modhub-load-muted-warned', async (_e, { site } = {}) => {
     const siteKey = normalizeSiteKey(site ?? loadSettings().activeSite);
-    return { ok: true, site: siteKey, ...dataFiles.loadMutedWarned(dataDir(siteKey)) };
+    return { ok: true, site: siteKey, offendersSinceMs: repeatOffendersSinceMs(), ...dataFiles.loadMutedWarned(dataDir(siteKey)) };
   });
 
   ipcMain.handle('modhub-duplicate-ips', async (_e, { site } = {}) => {
@@ -1230,6 +1263,7 @@ function registerIpc() {
       await client.sendMessage(chatId, text);
       fileLogs.appendWarned(dataDir(siteKey), user, text);
       fileLogs.flushAll();
+      saveMuteEvidence(siteKey, user, msg, '', 'warn');
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e.message };

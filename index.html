@@ -76,6 +76,9 @@
               <label class="check-inline hub-chat-opt" title="VIP-Rank neben dem Namen (Bilder aus HAR oder Kurz-Chip)">
                 <input type="checkbox" id="showVipRankBadges" checked /> VIP Badges
               </label>
+              <label class="check-inline hub-chat-opt" title="Rückfall-Radar: ↺N = so oft von dir gemutet, W = gewarnt (nur Mutes ab Version 0.4.105, alte zählen nicht). Rot = gerade aus dem Mute zurück (48 h). Maus drauf = letzte Mutes.">
+                <input type="checkbox" id="showRepeatOffenders" checked /> Rückfall
+              </label>
               <div class="hub-font-size" title="Schriftgröße Live-Chat">
                 <button type="button" id="btnLiveChatFontDown" class="sm hub-font-btn" aria-label="Schrift kleiner">−</button>
                 <span id="liveChatFontSizeLabel" class="hub-font-label">13px</span>
@@ -421,6 +424,7 @@
             <div class="row-inline automute-head-row">
               <label class="check"><input type="checkbox" id="automuteTabEnabled" checked /> Automute aktiv</label>
               <label class="check"><input type="checkbox" id="automuteTabDryRun" checked /> Dry-Run (nur loggen)</label>
+              <label class="check automute-learned-toggle" title="Vorsicht: mutet eindeutiges Betteln (mehrere Bettel-Treffer in einer Nachricht) selbst, Dauer nach Mute-Timer 2026 (10 min, 1 Std, 4 Std, 1 Tag …). Dry-Run gilt auch hier. Toxic und Suizid/Sucht bleiben immer nur Vorschlag im Log."><input type="checkbox" id="automuteTabLearnedBegging" /> Betteln aus Erkennung selbst muten (Vorsicht)</label>
               <span id="automuteTabStatus" class="status-line">—</span>
             </div>
           </div>
@@ -591,12 +595,14 @@
                   <th class="num" title="Nachrichten im Zeitfenster">Msgs</th>
                   <th title="Gleichmäßige Abstände zwischen den Nachrichten">Takt</th>
                   <th title="Gleiche/fast gleiche Nachrichten oder wiederkehrende Satzfolgen">Muster</th>
+                  <th class="num" title="Rains, die der User im Zeitfenster bekommen hat, und Rains pro Nachricht im Vergleich zum Chat-Median. Rot = auffällig viel">Rain</th>
+                  <th title="Bot-Score der letzten 7 Tage, ein Balken pro Tag (heute rechts). Grau = zu wenig Nachrichten, leer = kein Log">7 Tage</th>
                   <th class="num">Zuletzt</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody id="botTableBody">
-                <tr><td colspan="7" class="hint">Noch nicht geprüft.</td></tr>
+                <tr><td colspan="9" class="hint">Noch nicht geprüft.</td></tr>
               </tbody>
             </table>
           </div>
@@ -609,6 +615,7 @@
           </div>
           <div id="botDetailChips" class="analyse-chips"></div>
           <ul id="botDetailReasons" class="bot-reasons"></ul>
+          <div id="botDetailHistory" class="bot-history-detail"></div>
           <p class="hint analyse-detail-msgs-hint">Letzte Nachrichten (neueste oben, gelb = Abstand zur vorigen):</p>
           <ul id="botDetailMsgs" class="analyse-msg-list"></ul>
           <div class="row-inline analyse-detail-actions">
@@ -624,6 +631,8 @@
             <dt>Takt</dt><dd>Längste Serie gleicher Abstände (±2 s bzw. ±8 %), ausgelassene Posts (2×/3× Takt) zählen mit. Dazu der Anteil der Abstände im Band ±30 % um den Median: echte User liegen meist unter 45 %, Bots bei 80–100 %. Erst ab 12 Abständen über 2 h (oder 30 Abständen über 45 min).</dd>
             <dt>Muster</dt><dd>Gleiche oder fast gleiche Nachrichten (Zahlen, @Namen, Emojis, Bet-IDs werden vereinheitlicht, Ähnlichkeit ab 72 %). gz/gg/moin und reine Bet-Shares zählen nicht. „Satzliste“: dieselben Sätze kommen in derselben Reihenfolge wieder.</dd>
             <dt>Zusatz</dt><dd>Dauerbetrieb (≥ 6 h, in ≥ 90 % aller 30-min-Blöcke) und keine @-Antworten zählen nur zusammen mit Takt oder Muster.</dd>
+            <dt>Rain</dt><dd>Rains, die der User im Zeitfenster bekommen hat (aus den Rain-Logs), geteilt durch seine Nachrichten. Verglichen wird mit dem Median aller User mit ≥ 8 Nachrichten im selben Zeitfenster. Ab dem 2,5-fachen Median und mindestens 3 Rains wird es rot und als Grund aufgeführt. Es ändert den Score nicht.</dd>
+            <dt>7 Tage</dt><dd>Für jeden Tag wird derselbe Test über den ganzen Kalendertag gemacht. So sieht man, ob jemand nur heute auffällt oder jeden Tag. Vergangene Tage werden einmal berechnet und dann gemerkt.</dd>
             <dt>Stufen</dt><dd>niedrig ab 35, mittel ab 50, hoch ab 70 Punkten. Bewertet werden nur User mit ≥ 8 Nachrichten im Zeitfenster. Trivia, Race, Rain-Bot und Tips werden übersprungen. Der Tab-Zähler zeigt mittel + hoch.</dd>
           </dl>
         </details>
@@ -892,6 +901,7 @@
         <button type="button" class="stake-mod-tab active" data-mod-tab="mute" role="tab">Stummschalten</button>
         <button type="button" class="stake-mod-tab" data-mod-tab="tips" role="tab">Spenden</button>
         <button type="button" class="stake-mod-tab" data-mod-tab="chat" role="tab">Chat</button>
+        <button type="button" class="stake-mod-tab" data-mod-tab="evidence" role="tab" title="Bei jedem Mute und jeder Warnung automatisch gesichert: was der User in den 30 min davor geschrieben hat — für Appeals">Beweise</button>
       </nav>
 
       <div class="stake-mod-body">
@@ -935,6 +945,13 @@
           </div>
           <div id="policyChatHistory" class="stake-mod-chat-hist overlay-body"></div>
         </div>
+
+        <div id="modTabEvidence" class="stake-mod-panel" data-mod-panel="evidence" hidden>
+          <div class="stake-mod-chat-head row-inline">
+            <span id="evidenceMeta" class="hint">—</span>
+          </div>
+          <div id="evidenceBody" class="stake-mod-chat-hist overlay-body evidence-body"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -955,6 +972,8 @@
   <script src="./renderer/chat-colors.js"></script>
   <script src="./renderer/rank-badges.js"></script>
   <script src="./renderer/mod-chat.js"></script>
+  <script src="./renderer/repeat-offenders.js"></script>
+  <script src="./renderer/mute-evidence.js"></script>
   <script src="./renderer/live-chat.js"></script>
   <script src="./renderer/analyse.js"></script>
   <script src="./renderer/bot-suspects.js"></script>

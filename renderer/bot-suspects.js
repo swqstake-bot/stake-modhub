@@ -17,8 +17,13 @@
     loading: false,
     detail: null,
     timer: null,
-    lastRunAt: 0
+    lastRunAt: 0,
+    history: null,
+    historyAt: 0,
+    historyKey: ''
   };
+  const HISTORY_TTL_MS = 10 * 60 * 1000;
+  const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
   const $ = (id) => document.getElementById(id);
 
@@ -144,6 +149,102 @@
     return parts.length ? esc(parts.join(' / ')) : '<span class="hint">unauffällig</span>';
   }
 
+  function fmtNum(n, digits = 3) {
+    if (!Number.isFinite(n)) return '–';
+    return String(Math.round(n * 10 ** digits) / 10 ** digits).replace('.', ',');
+  }
+
+  function rainCell(r) {
+    if (!r) return '<span class="hint">–</span>';
+    if (!r.received) return '<span class="hint">0</span>';
+    const med = state.data?.rainMedian;
+    const title = `${r.received} Rains bei den Nachrichten im Zeitfenster = ${fmtNum(r.perMsg)} pro Nachricht${
+      r.ratio != null ? ` · ${fmtNum(r.ratio, 1)}× Chat-Median (${fmtNum(med)})` : ''
+    }`;
+    return `<span class="bot-rain${r.high ? ' is-high' : ''}" title="${esc(title)}">${r.received}${
+      r.ratio != null ? ` · ${fmtNum(r.ratio, 1)}×` : ''
+    }</span>`;
+  }
+
+  function historyFor(username) {
+    const h = state.history;
+    if (!h?.users) return null;
+    return h.users[String(username).toLowerCase()] || null;
+  }
+
+  function dayLabel(d) {
+    const dt = new Date(d.startMs);
+    return `${WEEKDAYS[dt.getDay()]} ${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.`;
+  }
+
+  function historyCell(username) {
+    const rows = historyFor(username);
+    if (!rows) return '<span class="hint">…</span>';
+    const days = state.history.days || [];
+    const bars = rows
+      .map((r, i) => {
+        const d = days[i];
+        let cls = 'none';
+        let h = 2;
+        let tip = `${d ? dayLabel(d) : ''}: `;
+        if (d && !d.hasLog) {
+          cls = 'nolog';
+          tip += 'kein Log';
+        } else if (r.score == null) {
+          cls = r.messages ? 'few' : 'none';
+          tip += r.messages ? `${r.messages} Nachrichten (zu wenig)` : 'nicht im Chat';
+        } else {
+          h = Math.max(3, Math.round((r.score / 100) * 18));
+          cls = r.score >= 70 ? 'high' : r.score >= 50 ? 'mid' : r.score >= 35 ? 'low' : 'ok';
+          tip += `Score ${r.score} · ${r.messages} Nachrichten`;
+        }
+        return `<i class="bot-hbar bot-hbar-${cls}" style="height:${h}px" title="${esc(tip)}"></i>`;
+      })
+      .join('');
+    const flagged = rows.filter((r) => r.score != null && r.score >= 35).length;
+    return `<span class="bot-history" title="An ${flagged} von ${rows.length} Tagen auffällig">${bars}</span>`;
+  }
+
+  function renderHistoryDetail(s) {
+    const box = $('botDetailHistory');
+    if (!box) return;
+    const rows = historyFor(s.username);
+    if (!rows) {
+      box.innerHTML = state.history ? '' : '<p class="hint">Verlauf wird geladen…</p>';
+      return;
+    }
+    const days = state.history.days || [];
+    const flagged = rows.filter((r) => r.score != null && r.score >= 35).length;
+    box.innerHTML = `<p class="hint">Letzte ${rows.length} Tage: an <strong>${flagged}</strong> Tagen auffällig.</p><div class="bot-history-days">${rows
+      .map((r, i) => {
+        const d = days[i];
+        const val = d && !d.hasLog ? 'kein Log' : r.score == null ? (r.messages ? `${r.messages} Msgs` : '–') : `${r.score}`;
+        const cls = r.score == null ? '' : r.score >= 70 ? 'high' : r.score >= 50 ? 'mid' : r.score >= 35 ? 'low' : '';
+        return `<div class="bot-hday ${cls}"><span>${esc(d ? dayLabel(d) : '')}</span><strong>${esc(val)}</strong>${
+          r.score != null ? `<em>${r.messages} Msgs</em>` : ''
+        }</div>`;
+      })
+      .join('')}</div>`;
+  }
+
+  async function loadHistory(force = false) {
+    if (!modHub?.botScanHistory || !state.data?.suspects?.length) return;
+    const names = state.data.suspects.slice(0, 60).map((s) => s.username);
+    const key = `${state.site}|${names.map((n) => n.toLowerCase()).sort().join(',')}`;
+    if (!force && state.history && state.historyKey === key && Date.now() - state.historyAt < HISTORY_TTL_MS) return;
+    try {
+      const res = await modHub.botScanHistory({ site: state.site, usernames: names, days: 7 });
+      if (!res?.ok) return;
+      state.history = res;
+      state.historyKey = key;
+      state.historyAt = Date.now();
+      renderTable();
+      renderDetail();
+    } catch {
+      /* Verlauf ist optional */
+    }
+  }
+
   function levelChip(level, score) {
     const cls = level === 'hoch' ? 'bot-level-high' : level === 'mittel' ? 'bot-level-mid' : 'bot-level-low';
     return `<span class="bot-level ${cls}" title="Score ${score}/100">${esc(level)} · ${score}</span>`;
@@ -154,11 +255,11 @@
     if (!body) return;
     const rows = filteredSuspects();
     if (!state.data) {
-      body.innerHTML = '<tr><td colspan="7" class="hint">Noch nicht geprüft.</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="hint">Noch nicht geprüft.</td></tr>';
       return;
     }
     if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="7" class="hint">Keine auffälligen User im Zeitfenster${
+      body.innerHTML = `<tr><td colspan="9" class="hint">Keine auffälligen User im Zeitfenster${
         minLevel() !== 'niedrig' ? ' (ab Stufe ' + esc(minLevel()) + ')' : ''
       }.</td></tr>`;
       return;
@@ -178,6 +279,8 @@
           <td class="num">${s.messages}</td>
           <td>${timingCell(s.timing)}</td>
           <td>${patternCell(s.repetition)}</td>
+          <td class="num">${rainCell(s.rain)}</td>
+          <td>${historyCell(s.username)}</td>
           <td class="num">${esc(fmtTime(s.lastAt))}</td>
           <td class="bot-actions">
             <button type="button" class="sm bot-hub" data-user="${u}" title="Im Hub validieren / Mod Action">Hub</button>
@@ -208,10 +311,14 @@
       `<span class="analyse-chip">${s.messages} Nachrichten</span>`,
       `<span class="analyse-chip">${esc(fmtTime(s.firstAt))} – ${esc(fmtTime(s.lastAt))}</span>`,
       s.timing?.medianGapSec ? `<span class="analyse-chip">Median-Abstand ${esc(fmtDur(s.timing.medianGapSec))}</span>` : '',
+      s.rain?.received
+        ? `<span class="analyse-chip${s.rain.high ? ' analyse-chip-muted' : ''}">${s.rain.received} Rains · ${esc(fmtNum(s.rain.perMsg))}/Msg</span>`
+        : '',
       s.mutedLocal ? '<span class="analyse-chip analyse-chip-muted">Gemutet (lokal)</span>' : '',
       s.warnedLocal ? '<span class="analyse-chip analyse-chip-muted">Gewarnt (lokal)</span>' : ''
     ].join('');
     $('botDetailReasons').innerHTML = (s.reasons || []).map((r) => `<li>${esc(r)}</li>`).join('');
+    renderHistoryDetail(s);
     const samples = [...(s.samples || [])].reverse();
     $('botDetailMsgs').innerHTML = samples
       .map(
@@ -287,6 +394,7 @@
       state.lastRunAt = Date.now();
       setStatus(statusText(res));
       renderAll();
+      void loadHistory();
     } catch (e) {
       setStatus(`Fehler: ${esc(e?.message || e)}`, true);
     } finally {

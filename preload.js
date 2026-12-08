@@ -50,6 +50,8 @@ contextBridge.exposeInMainWorld('modHub', {
   analyseRun: (opts) => ipcRenderer.invoke('modhub-analyse-run', opts || {}),
   analyseListFiles: (opts) => ipcRenderer.invoke('modhub-analyse-list-files', opts || {}),
   botScanRun: (opts) => ipcRenderer.invoke('modhub-botscan-run', opts || {}),
+  botScanHistory: (opts) => ipcRenderer.invoke('modhub-botscan-history', opts || {}),
+  muteEvidenceList: (opts) => ipcRenderer.invoke('modhub-mute-evidence-list', opts || {}),
   onAnalyseProgress: (handler) => {
     const w = (_e, p) => handler(p);
     ipcRenderer.on('modhub-analyse-progress', w);

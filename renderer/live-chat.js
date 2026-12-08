@@ -150,6 +150,13 @@
     return line;
   }
 
+  /** Rückfall-Radar-Info (pro Render einmal je Zeile, kein Caching nötig — Map-Lookup). */
+  function offenderFor(m) {
+    const fn = getCtx().offenderInfo;
+    if (typeof fn !== 'function' || !m?.username || (m.kind && m.kind !== 'text')) return null;
+    return fn(m.username, m.chatSource);
+  }
+
   function lineClasses(m) {
     const { state, isVeri2, isOwnModChatUser, isWatched } = getCtx();
     const parts = ['chat-line'];
@@ -161,6 +168,8 @@
     if (m.rhHit) parts.push('rh-hit');
     if (isVeri2(m.username)) parts.push('veri2');
     if (typeof isWatched === 'function' && isWatched(m.username, m.chatSource)) parts.push('mark-watch');
+    const off = offenderFor(m);
+    if (off) parts.push(`mark-offender offender-${off.state}`);
     if (m.modMention) parts.push('mark-tagged');
     if (state.allmsgUser && m.username.toLowerCase() === state.allmsgUser.toLowerCase()) parts.push('mark-yellow');
     if (state.modMarkUser && m.username.toLowerCase() === state.modMarkUser.toLowerCase()) parts.push('mark-mod');
@@ -201,6 +210,10 @@
 
     const euMark =
       m.chatSource === 'eu' ? `<span class="chat-source-eu" title="stake.eu">EU</span>` : '';
+    const off = offenderFor(m);
+    const offenderHtml = off
+      ? `<span class="chat-offender chat-offender-${esc(off.state)}" title="${esc(off.title)}">${esc(off.badge)}</span>`
+      : '';
 
     let replyHtml = '';
     if (m.replyChatMessageId || m.reply) {
@@ -222,7 +235,7 @@
     }
 
     const bodyHtml = replyHtml || msgHtml;
-    return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}</div>`;
+    return `<div class="${cls}${msgCls}${replyCls}"${idxAttr}${betAttr}>${euMark}<span class="chat-time" title="${esc(timeTitle)}">${esc(timeLabel)}</span>${badgeHtml}${offenderHtml}<span class="chat-user-wrap">${userHtml}</span>: ${bodyHtml}</div>`;
   }
 
   /* ── DOM-Zustand pro Chat-Box (Hub + Rollhunt) ──

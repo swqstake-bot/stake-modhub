@@ -144,10 +144,29 @@ describe('live-flag', () => {
       username: 'gzspammer',
       message: 'gz',
       kind: 'text',
-      recentTexts: ['gz', 'gg', 'gz', 'gz', 'gz']
+      recentTexts: ['gz', 'gg', 'gz', 'gz', 'gz', 'gz', 'gz', 'gz']
     });
     assert.ok(hit);
     assert.ok(hit.tags.includes('GZ-Spam'));
+  });
+
+  it('leichte GZ-Häufung allein markiert nicht mehr (Auswertung Dez. 2026)', () => {
+    const hit = scoreLiveMessage({
+      username: 'gzfan',
+      message: 'gz',
+      kind: 'text',
+      recentTexts: ['gz', 'hallo', 'gz', 'wie läufts', 'gz', 'nice slot', 'gz', 'was geht', 'top bonus', 'gz']
+    });
+    assert.equal(hit, null);
+  });
+
+  it('erkennt englisches Betteln mit Betrag und milde Wörter nur gerichtet', () => {
+    const beg = scoreLiveMessage({ username: 'x1', message: 'Bro can someone send me 12 dollars ??', kind: 'text' });
+    assert.ok(beg && beg.tags.includes('Bettel'));
+    assert.equal(scoreLiveMessage({ username: 'x2', message: 'scheiss slot heute', kind: 'text' }), null);
+    const tox = scoreLiveMessage({ username: 'x3', message: '@max du idiot', kind: 'text' });
+    assert.ok(tox && tox.tags.includes('Toxic'));
+    assert.equal(scoreLiveMessage({ username: 'x4', message: 'wer hat 5€ bonus bekommen', kind: 'text' }), null);
   });
 });
 

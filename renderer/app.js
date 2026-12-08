@@ -452,7 +452,7 @@ function rememberBetCache(key, value) {
 
 const LIVE_FLAG_ROLL_MAX_USERS = 3000;
 
-function trackLiveFlagRoll(userKey, message) {
+function trackLiveFlagRoll(userKey, message, atMs) {
   let roll = state.liveFlagRoll.get(userKey);
   if (roll) {
     // Zuletzt aktive User ans Ende (Map-Reihenfolge = LRU).
@@ -466,20 +466,25 @@ function trackLiveFlagRoll(userKey, message) {
   }
   roll.push(message);
   if (roll.length > 30) roll.shift();
+  if (!roll.times) roll.times = [];
+  roll.times.push(Number.isFinite(atMs) ? atMs : Date.now());
+  if (roll.times.length > 30) roll.times.shift();
   return roll;
 }
 
 function scoreIncomingFlag(line) {
   if (!modHub?.scoreLiveMessage) return null;
   const userKey = String(line.username || '').toLowerCase();
-  const recentTexts = trackLiveFlagRoll(userKey, line.message);
+  const recentTexts = trackLiveFlagRoll(userKey, line.message, line.receivedAt ?? line.ts);
   return modHub.scoreLiveMessage({
     username: line.username,
     message: line.message,
     kind: line.kind,
-    recentTexts,
-    mutedLocal: state.mutedLocalSet.has(userKey),
-    warnedLocal: state.warnedLocalSet.has(userKey),
+    recentTexts: [...recentTexts],
+    recentTimesMs: [...(recentTexts.times || [])],
+    // „Repeat“ nur für User, die seit dem Update gemutet wurden und gerade (wieder) da sind (Rückfall-Radar)
+    mutedLocal: isFreshRepeatOffender(line.username, line.chatSource),
+    warnedLocal: false,
     veri2: isVeri2(line.username),
     isModUser: isOwnModChatUser(line.username)
   });
@@ -492,9 +497,38 @@ async function refreshMutedWarnedSets(opts = {}) {
     if (!res?.ok) return;
     state.mutedLocalSet = new Set((res.muted || []).map((r) => String(r.user || '').toLowerCase()).filter(Boolean));
     state.warnedLocalSet = new Set((res.warned || []).map((r) => String(r.user || '').toLowerCase()).filter(Boolean));
+    if (window.RepeatOffenders) {
+      state.offenderIndex = state.offenderIndex || {};
+      state.offenderIndex[site] = window.RepeatOffenders.buildIndex(res.muted, res.warned, { sinceMs: res.offendersSinceMs });
+      const other = site === 'eu' ? 'com' : 'eu';
+      if (other === 'com' || state.settings?.wsEuEnabled === true) {
+        const res2 = await modHub.loadMutedWarned({ site: other });
+        if (res2?.ok) state.offenderIndex[other] = window.RepeatOffenders.buildIndex(res2.muted, res2.warned, { sinceMs: res2.offendersSinceMs });
+      }
+      if (opts.rerender !== false && typeof LiveChat !== 'undefined') {
+        LiveChat.invalidateChatDom();
+        renderChats({ forceFull: true });
+      }
+    }
   } catch (_) {
     /* optional */
   }
+}
+
+function isFreshRepeatOffender(name, chatSource) {
+  if (!window.RepeatOffenders) return false;
+  const site = chatSource === undefined ? getActiveSite() : siteKeyFromChatSource(chatSource);
+  const entry = state.offenderIndex?.[site]?.get(window.RepeatOffenders.keyOf(name));
+  const info = entry ? window.RepeatOffenders.describe(entry) : null;
+  return !!info && (info.state === 'fresh' || info.state === 'active');
+}
+
+/** Rückfall-Radar: Mute-/Warn-Historie aus den lokalen Listen für eine Chatzeile. */
+function offenderInfo(name, chatSource) {
+  if (state.settings?.showRepeatOffenders === false || !window.RepeatOffenders) return null;
+  const site = chatSource === undefined ? getActiveSite() : siteKeyFromChatSource(chatSource);
+  const entry = state.offenderIndex?.[site]?.get(window.RepeatOffenders.keyOf(name));
+  return entry ? window.RepeatOffenders.describe(entry) : null;
 }
 
 function retagModMentions() {
@@ -2852,7 +2886,11 @@ function formatIndexItemHtml(it, i) {
             ? 'index-item-flag-repeat'
             : flagKey === 'spam'
               ? 'index-item-flag-spam'
-              : '';
+              : flagKey === 'hilfe'
+                ? 'index-item-flag-hilfe'
+                : flagKey === 'werbung'
+                  ? 'index-item-flag-werbung'
+                  : '';
     const itemCls = [
       'index-item',
       modRainHit ? 'index-item-mod-rain' : '',
@@ -3234,6 +3272,7 @@ async function stepLiveChatFontSize(delta) {
 function syncChatDisplaySettingsUi() {
   const colorOn = state.settings?.colorChatEnabled !== false;
   const badgesOn = state.settings?.showVipRankBadges !== false;
+  if ($('showRepeatOffenders')) $('showRepeatOffenders').checked = state.settings?.showRepeatOffenders !== false;
   if ($('colorChat')) $('colorChat').checked = colorOn;
   if ($('showVipRankBadges')) $('showVipRankBadges').checked = badgesOn;
   if ($('colorChatSettings')) $('colorChatSettings').checked = colorOn;
@@ -3809,6 +3848,16 @@ function scrollChatHistoryHighlight() {
   }, 2500);
 }
 
+/** Mod-Modal → „Beweise“: beim Mute automatisch gesicherte Nachrichten (ab v0.4.105). */
+async function loadEvidenceTab() {
+  await window.MuteEvidence?.load({
+    username: state.validatedUser,
+    site: getActiveSite(),
+    el: $('evidenceBody'),
+    metaEl: $('evidenceMeta')
+  });
+}
+
 async function loadPolicyChatTab(loadMore = false) {
   const el = $('policyChatHistory');
   const meta = $('policyChatHistoryMeta');
@@ -4244,6 +4293,9 @@ function wireHub() {
   $('showVipRankBadges')?.addEventListener('change', async (e) => {
     await saveChatDisplaySettings({ showVipRankBadges: !!e.target.checked });
   });
+  $('showRepeatOffenders')?.addEventListener('change', async (e) => {
+    await saveChatDisplaySettings({ showRepeatOffenders: !!e.target.checked });
+  });
   $('colorChatSettings')?.addEventListener('change', async (e) => {
     await saveChatDisplaySettings({ colorChatEnabled: !!e.target.checked });
   });
@@ -4456,10 +4508,20 @@ function wireHub() {
       const tab = btn.dataset.modTab;
       switchModTab(tab);
       if (tab === 'chat') loadPolicyChatTab();
+      if (tab === 'evidence') loadEvidenceTab();
       else if (tab === 'tips') loadPolicyTipsTab();
     });
   });
   $('btnChatHistoryMore')?.addEventListener('click', () => loadPolicyChatTab(true));
+  $('evidenceBody')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.evidence-copy');
+    if (!btn) return;
+    const ok = await window.MuteEvidence?.copy(Number(btn.dataset.idx));
+    btn.textContent = ok ? '✓ Kopiert' : 'Kopieren fehlgeschlagen';
+    setTimeout(() => {
+      btn.textContent = '📋 Kopieren';
+    }, 1500);
+  });
   $('policyReason')?.addEventListener('input', detectPolicyViolations);
   $('policyMuteMsg')?.addEventListener('input', () => {
     if (!selectedPolicyViolations().length) {
@@ -5275,7 +5337,8 @@ async function init() {
     formatChatTime,
     isVeri2,
     isOwnModChatUser,
-    isWatched: isWatchedUser
+    isWatched: isWatchedUser,
+    offenderInfo
   });
   ModChat?.init?.({
     state,
