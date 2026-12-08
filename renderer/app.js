@@ -4363,6 +4363,7 @@ async function applyPolicyMute() {
       $('cbMuteBlueprints').value = '';
       if (state.policyPending === pending) closePolicyMuteModal();
       await refreshMutedWarnedSets();
+      window.dispatchEvent(new CustomEvent('modhub:user-muted', { detail: { username: pending.username, site: pending.site } }));
     } else {
       $('policySuggestion').textContent = `Fehler: ${res.error}`;
     }

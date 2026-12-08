@@ -5680,3 +5680,17 @@ button.sm {
   margin: 3px 0 2px 2.5em;
 }
 .chat-bet-extras.hidden { display: none; }
+
+/* 0.4.110 Bot-Verdacht: gemutete Verdächtige */
+.bot-table .bot-row.is-muted-handled td {
+  opacity: 0.5;
+}
+.bot-table .bot-row.is-muted-handled:hover td,
+.bot-table .bot-row.is-muted-handled.is-selected td {
+  opacity: 0.85;
+}
+.analyse-chip.bot-chip-again {
+  background: rgba(240, 160, 60, 0.16);
+  border-color: rgba(240, 160, 60, 0.45);
+  color: #f0b060;
+}

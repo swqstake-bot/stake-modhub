@@ -91,6 +91,34 @@
     return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${time}`;
   }
 
+  function agoText(ts) {
+    if (!Number.isFinite(ts)) return '';
+    const min = Math.max(0, Math.round((Date.now() - ts) / 60000));
+    if (min < 1) return 'gerade eben';
+    if (min < 60) return `vor ${min} min`;
+    const h = Math.round(min / 60);
+    if (h < 24) return `vor ${h} h`;
+    return `am ${new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
+  }
+
+  /** Nach der letzten Nachricht gemutet → erledigt, zählt nicht mit */
+  function isHandled(s) {
+    return s?.muteState === 'handled';
+  }
+
+  function muteChip(s, long = false) {
+    if (s.muteState === 'handled') {
+      return `<span class="analyse-chip analyse-chip-muted" title="Nach seiner letzten Nachricht gemutet – zählt nicht mit. Schreibt er nach dem Mute wieder im alten Muster, taucht er wieder auf.">gemutet · ${esc(agoText(s.mutedAt))}</span>`;
+    }
+    if (s.muteState === 'again') {
+      return `<span class="analyse-chip bot-chip-again" title="Gemutet ${esc(fmtTime(s.mutedAt))} – bewertet werden nur die Nachrichten nach dem Mute">wieder auffällig nach Mute</span>`;
+    }
+    if (s.muteState === 'earlier') {
+      return `<span class="analyse-chip analyse-chip-muted" title="Letzter Mute ${esc(new Date(s.mutedAt).toLocaleString('de-DE'))} – vor dem Zeitfenster">früher gemutet</span>`;
+    }
+    return s.mutedLocal ? `<span class="analyse-chip analyse-chip-muted">${long ? 'Gemutet (lokal)' : 'gemutet'}</span>` : '';
+  }
+
   function fmtDur(sec) {
     if (!Number.isFinite(sec)) return '';
     if (sec >= 3600) return `${(Math.round(sec / 360) / 10).toString().replace('.', ',')} h`;
@@ -110,9 +138,11 @@
     const min = LEVEL_RANK[minLevel()] || 1;
     const rankFilter = $('botRankFilter')?.value || 'all';
     const meta = window.ModHubUserMeta;
-    return (state.data?.suspects || []).filter(
+    const rows = (state.data?.suspects || []).filter(
       (s) => (LEVEL_RANK[s.level] || 0) >= min && (!meta || meta.matchesRankFilter(s.username, rankFilter))
     );
+    // Erledigte (gemutet) immer ganz unten
+    return [...rows.filter((s) => !isHandled(s)), ...rows.filter(isHandled)];
   }
 
   function setStatus(html, isError = false) {
@@ -125,7 +155,7 @@
   function updateTabBadge() {
     const badge = $('tabBotCount');
     if (!badge) return;
-    const n = (state.data?.suspects || []).filter((s) => (LEVEL_RANK[s.level] || 0) >= 2).length;
+    const n = (state.data?.suspects || []).filter((s) => !isHandled(s) && (LEVEL_RANK[s.level] || 0) >= 2).length;
     badge.textContent = String(n);
     badge.classList.toggle('hidden', n === 0);
     badge.title = n ? `${n} User mit mittlerem oder hohem Bot-Verdacht` : '';
@@ -273,11 +303,11 @@
         const u = esc(s.username);
         const on = isWatched(s.username);
         const flags = [
-          s.mutedLocal ? '<span class="analyse-chip analyse-chip-muted">gemutet</span>' : '',
+          muteChip(s),
           s.warnedLocal ? '<span class="analyse-chip analyse-chip-muted">gewarnt</span>' : ''
         ].join('');
         const sel = state.detail && state.detail.username.toLowerCase() === s.username.toLowerCase();
-        return `<tr class="bot-row${sel ? ' is-selected' : ''}" data-user="${u}">
+        return `<tr class="bot-row${sel ? ' is-selected' : ''}${isHandled(s) ? ' is-muted-handled' : ''}" data-user="${u}">
           <td>${levelChip(s.level, s.score)}</td>
           <td class="case-rank">${window.ModHubUserMeta?.rankHtml(s.username) || '–'}</td>
           <td><strong>${u}</strong> ${flags}<div class="case-sub">${s.messages} Nachrichten</div></td>
@@ -318,7 +348,7 @@
       s.rain?.received
         ? `<span class="analyse-chip${s.rain.high ? ' analyse-chip-muted' : ''}">${s.rain.received} Rains · ${esc(fmtNum(s.rain.perMsg))}/Msg</span>`
         : '',
-      s.mutedLocal ? '<span class="analyse-chip analyse-chip-muted">Gemutet (lokal)</span>' : '',
+      muteChip(s, true),
       s.warnedLocal ? '<span class="analyse-chip analyse-chip-muted">Gewarnt (lokal)</span>' : ''
     ].join('');
     $('botDetailReasons').innerHTML = (s.reasons || []).map((r) => `<li>${esc(r)}</li>`).join('');
@@ -369,8 +399,10 @@
     if (res.empty) {
       return `Keine Chat-Logs für die letzten ${res.hours} h (${site}). „Chat-Log“ in den Settings muss an sein. · Stand ${at}`;
     }
-    const n = filteredSuspects().length;
-    return `<strong>${n}</strong> auffällig · ${res.analysedUsers.toLocaleString('de-DE')} User mit ≥8 Nachrichten geprüft · ${res.messages.toLocaleString(
+    const all = filteredSuspects();
+    const handled = all.filter(isHandled).length;
+    const n = all.length - handled;
+    return `<strong>${n}</strong> auffällig${handled ? ` · ${handled} gemutet (erledigt, zählt nicht)` : ''} · ${res.analysedUsers.toLocaleString('de-DE')} User mit ≥8 Nachrichten geprüft · ${res.messages.toLocaleString(
       'de-DE'
     )} Nachrichten der letzten ${res.hours} h (${site}) · Stand ${at}`;
   }
@@ -454,6 +486,21 @@
     if (typeof prefs.auto === 'boolean' && $('botAuto')) $('botAuto').checked = prefs.auto;
 
     $('btnBotScan')?.addEventListener('click', () => run());
+    // Mute aus dem Hub: sofort als erledigt markieren, danach neu prüfen
+    window.addEventListener('modhub:user-muted', (e) => {
+      const name = String(e.detail?.username || '').toLowerCase();
+      const site = e.detail?.site === 'eu' ? 'eu' : 'com';
+      const s = name && state.site === site ? (state.data?.suspects || []).find((x) => x.username.toLowerCase() === name) : null;
+      if (s) {
+        s.muteState = 'handled';
+        s.mutedAt = Date.now();
+        s.mutedLocal = true;
+        setStatus(statusText(state.data));
+        renderAll();
+      }
+      clearTimeout(state.muteRescan);
+      state.muteRescan = setTimeout(() => void run({ silent: true }), 3000);
+    });
     $('botHours')?.addEventListener('change', () => {
       savePrefs({ hours: Number($('botHours').value) });
       run();
