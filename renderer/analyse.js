@@ -356,7 +356,7 @@
     chips.innerHTML = (row.chips || [])
       .map((c) => `<span class="analyse-chip analyse-chip-${c.severity || 'med'}">${esc(c.label)}</span>`)
       .join('');
-    if (row.mutedLocal) chips.innerHTML += '<span class="analyse-chip analyse-chip-muted">Gemutet (lokal)</span>';
+    chips.innerHTML += window.RepeatOffenders?.muteChipHtml(row, { long: true, esc }) || '';
     if (row.warnedLocal) chips.innerHTML += '<span class="analyse-chip analyse-chip-muted">Gewarnt (lokal)</span>';
     if (row.veri2) chips.innerHTML += '<span class="analyse-chip">Veri2</span>';
     if (row.duplicateIpWith?.length) {
@@ -613,7 +613,7 @@
     return `<tr class="analyse-row${muteCls}">
           <td><span class="bot-level ${lvl.cls}" title="Match ${esc(match)}/100">${lvl.label} · ${esc(match)}</span></td>
           <td class="case-rank">${meta?.rankHtml(r.username) || '–'}</td>
-          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button>${r.mutedLocal ? ' <span class="analyse-chip analyse-chip-muted">gemutet</span>' : ''}</td>
+          <td><button type="button" class="linklike analyse-user-btn" data-user="${u}">${esc(r.username)}</button> ${window.RepeatOffenders?.muteChipHtml(r, { esc }) || ''}</td>
           <td class="case-age">${esc(meta?.age(r.username) || '–')}</td>
           <td class="case-why">${caseWhy(r, bucket)}</td>
           <td class="num">${caseRainCell(r.username)}</td>
@@ -627,7 +627,8 @@
     const buckets = state.data?.enforcementBuckets;
     for (const key of ['spam', 'toxic', 'bot', 'begging', 'other']) {
       const el = $(`analyseEnfCount${key.charAt(0).toUpperCase()}${key.slice(1)}`);
-      if (el) el.textContent = String(buckets?.[key]?.length ?? 0);
+      // aktiv Gemutete zählen nicht mit (wie im Bot-Tab)
+      if (el) el.textContent = String((buckets?.[key] || []).filter((r) => !r.mutedLocal).length);
     }
     document.querySelectorAll('.analyse-enf-tab').forEach((btn) => {
       const active = btn.dataset.bucket === state.enforcementBucket;
@@ -663,9 +664,11 @@
     }
     const rankFilter = $('analyseRankFilter')?.value || 'all';
     const meta = window.ModHubUserMeta;
-    const rows = sortRows(raw, sortState.col, sortState.dir, bucket).filter(
+    const sorted = sortRows(raw, sortState.col, sortState.dir, bucket).filter(
       (r) => !meta || meta.matchesRankFilter(r.username, rankFilter)
     );
+    // Aktiv Gemutete (grau) immer ans Ende, abgelaufene Mutes ganz normal einsortiert
+    const rows = [...sorted.filter((r) => !r.mutedLocal), ...sorted.filter((r) => r.mutedLocal)];
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="${colSpan}" class="hint">Keine Kandidaten mit diesem Rang-Filter.</td></tr>`;
       return;

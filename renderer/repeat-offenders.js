@@ -178,5 +178,35 @@
     };
   }
 
-  return { buildIndex, describe, parsePeriodMs, parseDeTimestamp, keyOf, FRESH_MS };
+  function fmtFull(ms) {
+    if (!Number.isFinite(ms)) return '?';
+    const d = new Date(ms);
+    return d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  /**
+   * Chip für eine Verdacht-Zeile: aktiver Mute → „gemutet“ (grau), vorbei → „Mute abgelaufen“ (neutral).
+   * @param {{mutedLocal?:boolean, mutedEver?:boolean, muteExpired?:boolean, mutedAt?:number|null, muteEndsAt?:number|null, mutePeriod?:string}} row
+   * @param {{ long?: boolean, esc?: (s:string)=>string }} [opts]
+   */
+  function muteChipHtml(row, opts = {}) {
+    const esc = opts.esc || ((s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]));
+    if (!row) return '';
+    const parts = [];
+    if (Number.isFinite(row.mutedAt)) parts.push('Gemutet am ' + fmtFull(row.mutedAt));
+    if (row.mutePeriod) parts.push('Dauer ' + row.mutePeriod);
+    if (Number.isFinite(row.muteEndsAt)) parts.push('Ende ' + fmtFull(row.muteEndsAt));
+    else if (row.mutePeriod && parsePeriodMs(row.mutePeriod) === Infinity) parts.push('ohne Ende');
+    if (row.mutedLocal) {
+      return '<span class="analyse-chip analyse-chip-muted" title="' + esc(parts.join(' · ') || 'Lokal gemutet') + '">' + (opts.long ? 'Gemutet (lokal)' : 'gemutet') + '</span>';
+    }
+    if (row.muteExpired || row.mutedEver) {
+      if (!Number.isFinite(row.mutedAt)) return '<span class="analyse-chip mute-chip-expired" title="Früher von dir gemutet (Zeitpunkt unbekannt)">früher gemutet</span>';
+      const title = parts.join(' · ') + ' · ' + (Number.isFinite(row.muteEndsAt) && row.muteEndsAt > Date.now() ? 'danach wieder geschrieben (früher aufgehoben)' : 'vorbei');
+      return '<span class="analyse-chip mute-chip-expired" title="' + esc(title) + '">Mute abgelaufen</span>';
+    }
+    return '';
+  }
+
+  return { buildIndex, describe, parsePeriodMs, parseDeTimestamp, keyOf, muteChipHtml, FRESH_MS };
 });

@@ -5694,3 +5694,10 @@ button.sm {
   border-color: rgba(240, 160, 60, 0.45);
   color: #f0b060;
 }
+
+/* 0.4.111 abgelaufener Mute: neutraler Hinweis, Zeile nicht grau */
+.analyse-chip.mute-chip-expired {
+  background: rgba(148, 163, 184, 0.1);
+  color: #a8b3c4;
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+}

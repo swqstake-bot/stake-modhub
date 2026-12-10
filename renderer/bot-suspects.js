@@ -113,10 +113,8 @@
     if (s.muteState === 'again') {
       return `<span class="analyse-chip bot-chip-again" title="Gemutet ${esc(fmtTime(s.mutedAt))} – bewertet werden nur die Nachrichten nach dem Mute">wieder auffällig nach Mute</span>`;
     }
-    if (s.muteState === 'earlier') {
-      return `<span class="analyse-chip analyse-chip-muted" title="Letzter Mute ${esc(new Date(s.mutedAt).toLocaleString('de-DE'))} – vor dem Zeitfenster">früher gemutet</span>`;
-    }
-    return s.mutedLocal ? `<span class="analyse-chip analyse-chip-muted">${long ? 'Gemutet (lokal)' : 'gemutet'}</span>` : '';
+    // aktiver Mute → „gemutet“, vorbei → „Mute abgelaufen“ (nicht grau)
+    return window.RepeatOffenders?.muteChipHtml(s, { long, esc }) || '';
   }
 
   function fmtDur(sec) {

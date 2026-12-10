@@ -34,10 +34,10 @@ describe('bot-scan: Mutes', () => {
     assert.equal(parseMuteTimestamp(''), null);
   });
 
-  it('(a) nach der letzten Nachricht gemutet → erledigt, ganz unten, zählt nicht', () => {
+  it('(a) nach der letzten Nachricht gemutet, Mute läuft noch → erledigt, ganz unten, zählt nicht', () => {
     const res = scan(
       [...botLines('Clock', at(8, 30), at(11, 0)), ...botLines('Other', at(8, 32), at(13, 0), 'Join my referral now')],
-      [`${de(at(11, 5))};Clock;Begging;10 minutes`]
+      [`${de(at(11, 5))};Clock;Begging;1 day`]
     );
     const s = find(res, 'Clock');
     assert.ok(s, 'bleibt nachschlagbar');
@@ -45,7 +45,19 @@ describe('bot-scan: Mutes', () => {
     assert.equal(s.mutedAt, at(11, 5));
     assert.equal(res.suspects[res.suspects.length - 1].username, 'Clock');
     assert.equal(res.handledMuted, 1);
+    assert.equal(s.mutedLocal, true);
     assert.equal(find(res, 'Other').muteState, null);
+  });
+
+  it('(a2) gemutet, Mute schon abgelaufen, seitdem still → alte Nachrichten abgehakt, taucht nicht auf', () => {
+    const res = scan(botLines('Clock', at(8, 30), at(11, 0)), [`${de(at(11, 5))};Clock;Begging;10 minutes`]);
+    assert.equal(find(res, 'Clock'), undefined);
+    assert.equal(res.handledMuted, 0);
+  });
+
+  it('(a3) dauerhaft gemutet → bleibt erledigt', () => {
+    const res = scan(botLines('Clock', at(8, 30), at(11, 0)), [`${de(at(11, 5))};Clock;Begging;indefinite`]);
+    assert.equal(find(res, 'Clock').muteState, 'handled');
   });
 
   it('(b) nach dem Mute wieder im Muster → wieder auffällig, bewertet nur die neuen Nachrichten', () => {
@@ -67,20 +79,24 @@ describe('bot-scan: Mutes', () => {
     assert.equal(find(res, 'Clock'), undefined);
   });
 
-  it('(d) alter Mute vor dem Zeitfenster → normal gezählt, Hinweis „früher gemutet“', () => {
+  it('(d) alter Mute vor dem Zeitfenster → normal gezählt, nicht grau, Hinweis „Mute abgelaufen“', () => {
     const res = scan(botLines('Clock', at(8, 30), at(13, 30)), [`${de(at(8) - 2 * 86400000)};Clock;Begging;1 day`]);
     const s = find(res, 'Clock');
     assert.ok(s);
     assert.equal(s.muteState, 'earlier');
-    assert.equal(s.mutedLocal, true);
+    assert.equal(s.mutedLocal, false);
+    assert.equal(s.mutedEver, true);
+    assert.equal(s.muteExpired, true);
+    assert.equal(s.muteEndsAt, at(8) - 86400000);
     assert.equal(res.handledMuted, 0);
   });
 
-  it('unlesbarer Zeitstempel → wie bisher nur „gemutet“, keine Sonderbehandlung', () => {
+  it('unlesbarer Zeitstempel → normal bewertet, nicht grau, nur „früher gemutet“', () => {
     const res = scan(botLines('Clock', at(8, 30), at(11, 0)), ['kaputt;Clock;Begging;10 minutes']);
     const s = find(res, 'Clock');
     assert.ok(s);
-    assert.equal(s.mutedLocal, true);
-    assert.equal(s.muteState, null);
+    assert.equal(s.mutedLocal, false);
+    assert.equal(s.mutedEver, true);
+    assert.equal(s.muteState, 'earlier');
   });
 });
