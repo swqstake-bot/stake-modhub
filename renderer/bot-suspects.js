@@ -313,7 +313,7 @@
           <td class="case-why"><div>${timingCell(s.timing)}</div><div>${patternCell(s.repetition)}</div></td>
           <td class="num">${rainCell(s.rain)}</td>
           <td>${historyCell(s.username)}</td>
-          <td class="num">${esc(fmtTime(s.lastAt))}</td>
+          <td class="num case-last">${window.LastMsgFormat && Number.isFinite(s.lastAt) ? `<span title="${esc(window.LastMsgFormat.titleLastMsg(s.lastAt))}">${esc(window.LastMsgFormat.formatLastMsg(s.lastAt))}</span>` : esc(fmtTime(s.lastAt))}</td>
           <td class="bot-actions">
             <button type="button" class="sm bot-hub" data-user="${u}" title="Im Hub validieren / Mod Action">Hub</button>
             <button type="button" class="sm bot-watch hub-watch-btn${on ? ' is-on' : ''}" data-user="${u}" title="${

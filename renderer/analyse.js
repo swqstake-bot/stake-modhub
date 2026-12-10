@@ -55,6 +55,7 @@
     age: 'Konto-Alter aus dem Live-Chat (seit App-Start). – = unbekannt.',
     why: 'Warum der User in dieser Liste steht: Anteile der Heuristiken bzw. Signale.',
     rain: 'Rains empfangen, seit die App läuft (aus dem Live-Chat). – = User seitdem nicht gesehen.',
+    lastAt: 'Letzte Chat-Nachricht des Users: aus den Chat-Logs, neuer aus dem Live-Chat seit dem Laden. Heute nur Uhrzeit, gestern „gestern“, sonst Datum. Tooltip: genaues Datum.',
     hist: 'Chat-Aktivität der letzten 7 Tage aus den Chat-Logs (ein Balken pro Tag, Höhe = Nachrichten).'
   };
 
@@ -81,6 +82,7 @@
     },
     { key: 'lowQualityRatio', label: 'LQ', sortKey: 'lowQualityRatio', num: true, helpKey: 'lowQualityRatio' },
     { key: 'replyRatio', label: '@Reply', sortKey: 'replyRatio', num: true, helpKey: 'replyRatio' },
+    { key: 'lastAt', label: 'Letzte Msg', sortKey: 'lastMessageAt', num: true, helpKey: 'lastAt' },
     { key: 'action', label: 'Aktion', helpKey: 'action' }
   ];
 
@@ -111,9 +113,25 @@
       { key: 'why', label: 'Warum', helpKey: 'why' },
       { key: 'rain', label: 'Rain', num: true, helpKey: 'rain' },
       { key: 'hist', label: '7 Tage', helpKey: 'hist' },
+      { key: 'lastAt', label: 'Letzte Msg', sortKey: 'lastMessageAt', num: true, helpKey: 'lastAt' },
       { key: 'totalMessages', label: 'Msgs', sortKey: 'totalMessages', num: true, helpKey: 'totalMessages' },
       { key: 'action', label: 'Aktion', helpKey: 'action' }
     ];
+  }
+
+  /** Letzte Nachricht: aus den Chat-Logs, neuer aus dem Live-Chat seit dem Laden */
+  function lastMsgAt(row) {
+    const fromLogs = Number(row?.lastMessageAt);
+    const live = window.ModHubUserMeta?.lastMessageAt?.(row?.username, state.analyseSite);
+    const vals = [fromLogs, Number(live)].filter((v) => Number.isFinite(v) && v > 0);
+    return vals.length ? Math.max(...vals) : NaN;
+  }
+
+  function lastMsgCell(row) {
+    const ts = lastMsgAt(row);
+    const f = window.LastMsgFormat;
+    if (!f || !Number.isFinite(ts)) return '–';
+    return `<span title="${esc(f.titleLastMsg(ts))}">${esc(f.formatLastMsg(ts))}</span>`;
   }
 
   const ENF_BUCKET_META = {
@@ -183,6 +201,10 @@
       return Number(row[col]) || 0;
     }
     if (col === 'match') return bucketMatchValue(row, bucket);
+    if (col === 'lastMessageAt') {
+      const t = lastMsgAt(row);
+      return Number.isFinite(t) ? t : 0;
+    }
     const v = row[col];
     if (typeof v === 'number' && Number.isFinite(v)) return v;
     return Number(v) || 0;
@@ -490,6 +512,7 @@
           <td class="num">${r.avgWordsPerMessage ?? '—'}</td>
           <td class="num">${pct(r.lowQualityRatio || 0)}</td>
           <td class="num">${pct(r.replyRatio || 0)}</td>
+          <td class="num case-last">${lastMsgCell(r)}</td>
           <td class="analyse-act">${actionButtonsHtml(u, r.username)}</td>
         </tr>`;
       })
@@ -618,6 +641,7 @@
           <td class="case-why">${caseWhy(r, bucket)}</td>
           <td class="num">${caseRainCell(r.username)}</td>
           <td>${caseHistCell(r.username)}</td>
+          <td class="num case-last">${lastMsgCell(r)}</td>
           <td class="num">${r.totalMessages}</td>
           <td class="analyse-act">${actionButtonsHtml(u, r.username)}</td>
         </tr>`;

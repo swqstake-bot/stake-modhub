@@ -15,7 +15,7 @@ function fixture() {
     pushChatLine: line => { line.uid = state.chatLines.length + 1; state.chatLines.push(line); },
     playMentionNotifySound: () => notifications++, isWatchedUser: () => false,
     scoreIncomingFlag: () => null, processRhTriviaHit: () => {},
-    rememberUserMeta: () => {}, noteRainRecipients: () => {} };
+    rememberUserMeta: () => {}, noteRainRecipients: () => {}, noteLastMessage: () => {} };
   vm.createContext(context);
   for (const name of ['formatChatTime', 'rememberChatMessageById', 'resolveChatReply', 'parseChatLine',
     'buildTaggedIndexEntry', 'retagModMentions', 'parseMentionAliases', 'getMentionAliasesEffective',

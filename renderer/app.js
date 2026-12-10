@@ -4481,6 +4481,19 @@ function rememberUserMeta(name, flags, createdAt) {
   if (userMeta.size > USER_META_MAX) userMeta.delete(userMeta.keys().next().value);
 }
 
+// Letzte Live-Nachricht je User und Site („com|name“), für „Letzte Msg“ in den Verdacht-Tabellen
+const lastMsgSeen = new Map();
+const LAST_MSG_MAX = 5000;
+function noteLastMessage(name, ts, site) {
+  const key = String(stripAt(name || '')).toLowerCase();
+  if (!key || !Number.isFinite(ts)) return;
+  const k = `${site === 'eu' ? 'eu' : 'com'}|${key}`;
+  if ((lastMsgSeen.get(k) || 0) >= ts) return;
+  lastMsgSeen.delete(k);
+  lastMsgSeen.set(k, ts);
+  if (lastMsgSeen.size > LAST_MSG_MAX) lastMsgSeen.delete(lastMsgSeen.keys().next().value);
+}
+
 const rainRecv = new Map();
 function noteRainRecipients(names) {
   for (const n of names || []) {
@@ -4492,6 +4505,10 @@ function noteRainRecipients(names) {
 }
 
 window.ModHubUserMeta = {
+  lastMessageAt(name, site) {
+    const key = String(stripAt(name || '')).toLowerCase();
+    return lastMsgSeen.get(`${site === 'eu' ? 'eu' : 'com'}|${key}`) ?? null;
+  },
   rainCount(name) {
     const key = String(stripAt(name || '')).toLowerCase();
     if (rainRecv.has(key)) return rainRecv.get(key);
@@ -4538,6 +4555,10 @@ function ingestLiveMessageSync(m, { receivedAt, chatSource } = {}) {
   resolveChatReply(line);
   rememberChatMessageById(line);
   rememberUserMeta(line.username, m.flags, m.userCreatedAt);
+  if (line.kind !== 'system') {
+    const t = typeof m.timestamp === 'number' ? m.timestamp : Date.parse(m.timestamp);
+    noteLastMessage(line.username, Number.isFinite(t) ? t : line.receivedAt, chatSource);
+  }
   line.modMention = isTaggedForMod(line);
   pushChatLine(line);
 
