@@ -74,7 +74,7 @@
                 <time id="hubClock" class="hub-clock" datetime="">--:--:--</time>
               </div>
               <div class="panel-head-actions">
-                <label class="hub-chat-filter" title="Nur Zeilen mit Keyword (Username oder Nachricht)">
+                <label class="hub-chat-filter" aria-label="Nur Zeilen mit Keyword (Username oder Nachricht)">
                   <input type="search" id="liveChatFilter" placeholder="Filter User/Text…" autocomplete="off" spellcheck="false" />
                 </label>
                 <span id="liveChatFilterStatus" class="hub-chat-filter-status hidden" aria-live="polite"></span>
@@ -145,9 +145,13 @@
           <div class="panel radar-card" id="radarCard">
             <div class="radar-head">
               <h3>Radar</h3>
-              <span class="hint">eine Liste statt vier Kästen · Doppelklick springt zur Stelle im Chat</span>
+              <span class="hint" id="radarHint">eine Liste statt vier Kästen · Doppelklick springt zur Stelle im Chat</span>
               <span class="radar-head-actions">
                 <button type="button" id="btnOpenWatchlist" class="sm hidden" title="Watchlist verwalten (User entfernen)">Watchlist</button>
+                <span class="radar-view-toggle" role="group" aria-label="Radar-Ansicht">
+                  <button type="button" class="radar-view-btn is-active" data-radar-view="list" aria-pressed="true" title="Eine Liste mit Filter-Pillen"><span aria-hidden="true">☰</span> Liste</button>
+                  <button type="button" class="radar-view-btn" data-radar-view="columns" aria-pressed="false" title="Auffällig, @ Getaggt, Watch und Rains nebeneinander"><span aria-hidden="true">▥</span> Spalten</button>
+                </span>
                 <button type="button" id="btnRadarClear" class="sm" title="Angezeigte Liste leeren">Liste leeren</button>
               </span>
             </div>
@@ -155,15 +159,44 @@
               <button type="button" class="radar-pill active" data-radar="all" role="tab">Alle <span id="radarAllCount" class="subcol-count">0</span></button>
               <button type="button" class="radar-pill" data-radar="flagged" role="tab" title="Live-Heuristik · Doppelklick öffnet API-Chat-Historie">Auffällig <span id="flaggedIndexCount" class="subcol-count">0</span></button>
               <button type="button" class="radar-pill" data-radar="tag" role="tab" title="Wer dich @ erwähnt hat · Doppelklick = Live-Scroll oder API-Chat-Historie">@ Getaggt <span id="tagIndexCount" class="subcol-count">0</span></button>
-              <button type="button" class="radar-pill" data-radar="watch" role="tab" title="Nur neue Nachrichten von Usern auf deiner Watchlist · Verwalten unter Verdacht → Watchlist">👁 Watch <span id="watchIndexCount" class="subcol-count">0</span></button>
+              <button type="button" class="radar-pill" data-radar="watch" role="tab" aria-label="Nur neue Nachrichten von Usern auf deiner Watchlist · Verwalten unter Verdacht → Watchlist">👁 Watch <span id="watchIndexCount" class="subcol-count">0</span></button>
               <button type="button" class="radar-pill" data-radar="rain" role="tab">Rains <span id="rainIndexCount" class="subcol-count">0</span></button>
             </div>
             <div class="radar-lists">
               <div id="radarAllIndex" class="index-list radar-list active" data-radar-list="all"></div>
-              <div id="flaggedIndex" class="index-list radar-list" data-radar-list="flagged"></div>
-              <div id="tagIndex" class="index-list radar-list" data-radar-list="tag"></div>
-              <div id="watchIndex" class="index-list index-list-watch radar-list" data-radar-list="watch"></div>
-              <div id="rainIndex" class="index-list radar-list" data-radar-list="rain"></div>
+              <section class="radar-col" data-radar-col="flagged">
+                <header class="radar-col-head">
+                  <span class="radar-kind radar-kind-flagged">Auffällig</span>
+                  <span id="radarColFlaggedCount" class="subcol-count radar-col-count">0</span>
+                  <button type="button" class="radar-col-clear" data-radar-clear="flagged" aria-label="Nur „Auffällig“ leeren" title="Nur „Auffällig“ leeren">✕</button>
+                </header>
+                <div id="flaggedIndex" class="index-list radar-list" data-radar-list="flagged"></div>
+              </section>
+              <section class="radar-col" data-radar-col="tag">
+                <header class="radar-col-head">
+                  <span class="radar-kind radar-kind-tag">@ Getaggt</span>
+                  <span id="radarColTagCount" class="subcol-count radar-col-count">0</span>
+                  <button type="button" class="radar-col-clear" data-radar-clear="tag" aria-label="Nur „@ Getaggt“ leeren" title="Nur „@ Getaggt“ leeren">✕</button>
+                </header>
+                <div id="tagIndex" class="index-list radar-list" data-radar-list="tag"></div>
+              </section>
+              <section class="radar-col" data-radar-col="watch">
+                <header class="radar-col-head">
+                  <span class="radar-kind radar-kind-watch">👁 Watch</span>
+                  <span id="radarColWatchCount" class="subcol-count radar-col-count">0</span>
+                  <button type="button" class="radar-col-clear" data-radar-watchlist="1" aria-label="Watchlist verwalten" title="Watchlist verwalten">⚙</button>
+                  <button type="button" class="radar-col-clear" data-radar-clear="watch" aria-label="Nur „Watch“ leeren" title="Nur „Watch“ leeren">✕</button>
+                </header>
+                <div id="watchIndex" class="index-list index-list-watch radar-list" data-radar-list="watch"></div>
+              </section>
+              <section class="radar-col" data-radar-col="rain">
+                <header class="radar-col-head">
+                  <span class="radar-kind radar-kind-rain">Rains</span>
+                  <span id="radarColRainCount" class="subcol-count radar-col-count">0</span>
+                  <button type="button" class="radar-col-clear" data-radar-clear="rain" aria-label="Nur „Rains“ leeren" title="Nur „Rains“ leeren">✕</button>
+                </header>
+                <div id="rainIndex" class="index-list radar-list" data-radar-list="rain"></div>
+              </section>
             </div>
             <div class="hidden">
               <button type="button" id="btnClearTagged" class="sm">Clear</button>

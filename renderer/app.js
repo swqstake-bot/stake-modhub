@@ -3094,17 +3094,46 @@ function formatIndexItemHtml(it, i, kindLabel = '', kind = '') {
   return `<div class="index-item" data-i="${i}" title="${esc(it.preview || '')}">${esc(head || body || '—')}</div>`;
 }
 
-function renderIndexList(el, items, onDbl) {
+function indexItemKey(it) {
+  return [it?.kind || '', it?.uid ?? it?.idx ?? '', stripAt(it?.username || it?.user || ''), it?.time || '', String(it?.text || it?.preview || '').slice(0, 40)].join('|');
+}
+
+/** Neue Einträge seit dem letzten Rendern kurz aufleuchten lassen (nicht beim ersten Füllen) */
+function markNewIndexItems(el, keys) {
+  const prev = el._radarSeen;
+  el._radarSeen = new Set(keys);
+  if (!prev) return;
+  el.querySelectorAll('.index-item').forEach((node) => {
+    const k = keys[Number(node.getAttribute('data-i'))];
+    if (k != null && !prev.has(k)) node.classList.add('is-new');
+  });
+}
+
+/** Klick auf den Namen öffnet die Akte, Doppelklick springt wie bisher zur Stelle */
+function wireIndexItems(el, getItem, onDbl) {
+  el.querySelectorAll('.index-item').forEach((node) => {
+    node.addEventListener('dblclick', () => {
+      const it = getItem(Number(node.getAttribute('data-i')));
+      if (it && onDbl) onDbl(it);
+    });
+    const name = node.querySelector('.index-item-user');
+    if (name) {
+      name.title = 'Akte öffnen';
+      name.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.ModHubAkte?.open(name.textContent);
+      });
+    }
+  });
+}
+
+function renderIndexList(el, items, onDbl, emptyText = 'Noch keine Einträge') {
   if (!el) return;
   el.innerHTML = items.length
     ? items.map((it, i) => formatIndexItemHtml(it, i)).join('')
-    : '<div class="hint index-empty">Noch keine Einträge</div>';
-  el.querySelectorAll('.index-item').forEach((node) => {
-    node.addEventListener('dblclick', () => {
-      const i = Number(node.getAttribute('data-i'));
-      if (items[i] && onDbl) onDbl(items[i]);
-    });
-  });
+    : `<div class="hint index-empty">${emptyText}</div>`;
+  wireIndexItems(el, (i) => items[i], onDbl);
+  markNewIndexItems(el, items.map(indexItemKey));
 }
 
 function indexMatchesActiveSite(it) {
@@ -3127,9 +3156,9 @@ function renderHubIndexes() {
   const rains = state.rains.filter(indexMatchesActiveSite);
   const flagged = state.flagged.filter(indexMatchesActiveSite);
   const watch = state.watchIndex.filter(indexMatchesActiveSite);
-  renderIndexList($('tagIndex'), tagged, (it) => openTaggedItem(it));
-  renderIndexList($('rainIndex'), rains, (it) => scrollToLine(it.idx));
-  renderIndexList($('flaggedIndex'), flagged, (it) => openFlaggedChatHistory(it));
+  renderIndexList($('tagIndex'), tagged, (it) => openTaggedItem(it), 'Noch niemand hat dich getaggt.');
+  renderIndexList($('rainIndex'), rains, (it) => scrollToLine(it.idx), 'Noch keine Rains.');
+  renderIndexList($('flaggedIndex'), flagged, (it) => openFlaggedChatHistory(it), 'Noch nichts auffällig.');
   const watchEl = $('watchIndex');
   if (watchEl) {
     if (!getWatchlist().length) {
@@ -3146,6 +3175,10 @@ function renderHubIndexes() {
   setIndexCount('rainIndexCount', rains.length);
   setIndexCount('flaggedIndexCount', flagged.length);
   setIndexCount('watchIndexCount', watch.length);
+  setIndexCount('radarColTagCount', tagged.length);
+  setIndexCount('radarColRainCount', rains.length);
+  setIndexCount('radarColFlaggedCount', flagged.length);
+  setIndexCount('radarColWatchCount', watch.length);
   renderRadarAll([
     ['flagged', flagged, (it) => openFlaggedChatHistory(it)],
     ['tag', tagged, (it) => openTaggedItem(it)],
@@ -3467,6 +3500,7 @@ async function refreshAutomuteStatus() {
 async function loadSettingsUi() {
   const s = await modHub.getSettings();
   state.settings = s;
+  applyRadarView(s.radarView);
   const migrated = migrateAutoMessages(s);
   if (!Array.isArray(s.autoMessages) || s.autoMessages.length === 0) {
     state.settings = await modHub.saveSettings({ autoMessages: migrated });
@@ -4808,18 +4842,55 @@ function renderRadarAll(lists) {
     return;
   }
   el.innerHTML = shown.map((m, i) => formatIndexItemHtml(m.it, i, RADAR_KINDS[m.kind]?.label || '', m.kind)).join('');
-  el.querySelectorAll('.index-item').forEach((node) => {
-    node.addEventListener('dblclick', () => {
-      const m = shown[Number(node.getAttribute('data-i'))];
-      if (m?.onDbl) m.onDbl(m.it);
-    });
+  wireIndexItems(el, (i) => shown[i], (m) => m?.onDbl?.(m.it));
+  markNewIndexItems(el, shown.map((m) => `${m.kind}|${indexItemKey(m.it)}`));
+}
+
+const RADAR_HINT = {
+  list: 'eine Liste statt vier Kästen · Doppelklick springt zur Stelle im Chat',
+  columns: 'vier Spalten · Doppelklick springt zur Stelle im Chat · Name öffnet die Akte'
+};
+
+function radarView() {
+  return $('radarCard')?.classList.contains('radar-columns') ? 'columns' : 'list';
+}
+
+/** Ansicht umschalten: Liste (Pillen) oder vier Spalten; gleiche Listen, nur anders angeordnet */
+function applyRadarView(view) {
+  const v = view === 'columns' ? 'columns' : 'list';
+  const card = $('radarCard');
+  if (!card) return v;
+  card.classList.toggle('radar-columns', v === 'columns');
+  card.querySelectorAll('.radar-view-btn').forEach((b) => {
+    const on = b.dataset.radarView === v;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
+  if ($('radarHint')) $('radarHint').textContent = RADAR_HINT[v];
+  const clear = $('btnRadarClear');
+  if (clear) {
+    clear.textContent = v === 'columns' ? 'Alle leeren' : 'Liste leeren';
+    clear.title = v === 'columns' ? 'Alle vier Spalten leeren' : 'Angezeigte Liste leeren';
+  }
+  // in der Spaltenansicht sitzt „Watchlist verwalten“ als ⚙ im Kopf der Watch-Spalte
+  $('btnOpenWatchlist')?.classList.toggle('hidden', v === 'columns' || radarActiveKind() !== 'watch');
+  return v;
+}
+
+async function setRadarView(view) {
+  const v = applyRadarView(view);
+  if (state.settings?.radarView === v) return;
+  try {
+    state.settings = await modHub.saveSettings({ radarView: v });
+  } catch {
+    /* Ansicht gilt trotzdem für diese Sitzung */
+  }
 }
 
 function setRadarKind(kind) {
   document.querySelectorAll('.radar-pill').forEach((p) => p.classList.toggle('active', p.dataset.radar === kind));
   document.querySelectorAll('.radar-list').forEach((l) => l.classList.toggle('active', l.dataset.radarList === kind));
-  $('btnOpenWatchlist')?.classList.toggle('hidden', kind !== 'watch');
+  $('btnOpenWatchlist')?.classList.toggle('hidden', kind !== 'watch' || radarView() === 'columns');
 }
 
 function wireRadar() {
@@ -4827,9 +4898,16 @@ function wireRadar() {
     pill.addEventListener('click', () => setRadarKind(pill.dataset.radar));
   });
   $('btnRadarClear')?.addEventListener('click', () => {
-    const kind = radarActiveKind();
+    const kind = radarView() === 'columns' ? 'all' : radarActiveKind();
     const ids = kind === 'all' ? Object.values(RADAR_KINDS).map((k) => k.clear) : [RADAR_KINDS[kind]?.clear];
     ids.filter(Boolean).forEach((id) => $(id)?.click());
+  });
+  document.querySelectorAll('.radar-col-clear[data-radar-clear]').forEach((btn) => {
+    btn.addEventListener('click', () => $(RADAR_KINDS[btn.dataset.radarClear]?.clear)?.click());
+  });
+  document.querySelector('[data-radar-watchlist]')?.addEventListener('click', () => $('btnOpenWatchlist')?.click());
+  document.querySelectorAll('.radar-view-btn').forEach((btn) => {
+    btn.addEventListener('click', () => void setRadarView(btn.dataset.radarView));
   });
 }
 
