@@ -1621,21 +1621,8 @@ function refreshRhStatusLine() {
 }
 
 function gameMatches(betGame, rhGame) {
-  if (!betGame || !rhGame) return false;
-  const bet = normalizeGameName(betGame);
-  const patterns = [
-    normalizeGameName(rhGame),
-    ...((C.GAME_ALIASES && C.GAME_ALIASES[rhGame]) || []).map((a) => normalizeGameName(a))
-  ].filter(Boolean);
-
-  if (rhGame === 'Dice' && bet.includes('prime')) return false;
-
-  for (const p of patterns) {
-    if (bet === p) return true;
-    if (p.length >= 5 && bet.startsWith(p)) return true;
-    if (p.length >= 5 && bet.includes(p)) return true;
-  }
-  return false;
+  // Nur exakter Spielname/Alias — Teilstrings ließen z. B. „Samurai Frogs“ in die „Blue Samurai“-RH
+  return window.RhGameMatch.gameMatches(betGame, rhGame, C.GAME_ALIASES);
 }
 
 function rhGameSearchPatterns(game) {
