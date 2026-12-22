@@ -10,7 +10,7 @@ test('Drogen-Talk wird erkannt', () => {
 });
 
 test('Slots, Spitznamen, Alltagswörter und Absagen sind kein Drogen-Talk', () => {
-  for (const s of ['Bekiffte Schnecke ballert', 'Heroin Hero gespielt?', 'Kerstin Ott läuft', 'Crystal Ball max win', 'Moin keta', '@weed_king gz',
+  for (const s of ['Bekiffte Schnecke ballert', 'jetzt ne kiffer schnecke spielen', 'bekiffte Drecks Schnecke', 'Keine Macht den Drogen', 'Weed coin', 'KetaMina Remix', 'Heroin Hero gespielt?', 'Kerstin Ott läuft', 'Crystal Ball max win', 'Moin keta', '@weed_king gz',
     'Nein zu drogen', 'nimm keine drogen', 'high roller', 'alles dicht heute', 'Gras ist grün', 'full speed', 'dealer hat blackjack', 'joint mein dc',
     'kokosnuss', 'Drogerie hat zu', 'https://x.com/weed']) assert.ok(!isDrugTalk(s), s);
 });
@@ -18,6 +18,7 @@ test('Slots, Spitznamen, Alltagswörter und Absagen sind kein Drogen-Talk', () =
 test('Illegales eng gefasst, User-Trivia nur beim Ausrufen mit Preis', () => {
   assert.ok(isIllegalTalk('wo bezahlt man am besten mit falschgeld'));
   assert.ok(isIllegalTalk('muss mein schwarzgeld los werden für psc'));
+  assert.ok(!isIllegalTalk('der verteilt doch Falschgeld an uns oder'));
   assert.ok(!isIllegalTalk('die banken prüfen halt auf geldwäsche'));
   assert.ok(!isIllegalTalk('jemand hat mir den max win geklaut'));
   assert.ok(isUserTrivia('1euro trivia !!!! wie viele finger hat eine hand'));

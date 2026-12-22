@@ -23,7 +23,7 @@ const aliases = {
     'Caps', 'Caps Lock', 'CAPSLOCK', 'Großschreibung', 'Chat Abuse', 'Chatabuse', 'Chat-Missbrauch'],
   low_quality: ['low Qualität Chat', 'Low Qualli Chat', 'Low Quallity', 'Lowquality Chat',
     'low quality', 'chat quality', 'Sehr schlechte Chat Qualität', 'Sehr schlechte Chat-Qualität',
-    'Low Qualitaet Chat', 'low qually chat', 'lq chat', 'Nonsens', 'Muted! nonsens 🤔', 'Nonsens Talk', 'poor chat quality', 'bad quality chat', 'Nonsense Chat-Talk', 'Nonsens im Chat',
+    'Low Qualitaet Chat', 'low qually chat', 'lq chat', 'Nonsens', 'nonsens :sus:', 'Muted! nonsens 🤔', 'Nonsens Talk', 'poor chat quality', 'bad quality chat', 'Nonsense Chat-Talk', 'Nonsens im Chat',
     'Muted 1 month ! Chat quality -> 📜Deutsche Chatregeln📜 https://example.test/rules'],
   wrong_language: ['Falsche Sprache', 'Wrong Language', 'wronglanguage', 'Wrong chat language', 'Fremdsprache'],
   scam_social: ['Scam', 'Scamming', 'Scam links', 'Social Spam', 'Spamming social media',

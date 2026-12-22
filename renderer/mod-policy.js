@@ -77,7 +77,7 @@
 
   function normalizeReasonText(text) {
     return String(text || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/ß/g, 'ss').replace(/https?:\/\/\S+|@[\w.-]+/g, ' ')
+      .replace(/ß/g, 'ss').replace(/https?:\/\/\S+|@[\w.-]+|:[a-z0-9_]+:/g, ' ')
       .replace(/(?:->|→)\s*(?:📜\s*)?(?:deutsche\s*chat\s*regeln|chat\s*rules).*$/i, ' ')
       .replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
   }
