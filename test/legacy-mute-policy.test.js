@@ -17,24 +17,29 @@ const aliases = {
     'Raintalk', 'rain talk', 'missed raintalk', 'miissed raintalk', 'Missed Rain', 'verpasster Regen Kommentar',
     'Passives Betteln im Chat', 'Passive begging', 'Passiver Slotcall im Chat', 'Loan Talk',
     'Spenden-Kommentar', 'commenting tips', 'Asking for rain', 'Nonsense Taggs', 'Nonsens Tags',
+    'beging', 'Passiv beging', 'passiver call im chat', 'Commenting Rains', 'rainbot kommentieren', 'Regen Kommentar', 'commenting on rain', 'Regen kommentieren', 'Rain-Kommentar',
     'Tag Spamming', 'Taggspamm', 'Mention spam', 'sinnlose Tags'],
   minor_spam_caps: ['Spam', 'Spaming', 'Spamm', 'Gz Spam Warning', 'Spam Aufruf', 'Flooding',
     'Caps', 'Caps Lock', 'CAPSLOCK', 'Großschreibung', 'Chat Abuse', 'Chatabuse', 'Chat-Missbrauch'],
   low_quality: ['low Qualität Chat', 'Low Qualli Chat', 'Low Quallity', 'Lowquality Chat',
     'low quality', 'chat quality', 'Sehr schlechte Chat Qualität', 'Sehr schlechte Chat-Qualität',
-    'Low Qualitaet Chat', 'poor chat quality', 'bad quality chat', 'Nonsense Chat-Talk', 'Nonsens im Chat',
+    'Low Qualitaet Chat', 'low qually chat', 'lq chat', 'Nonsens', 'Muted! nonsens 🤔', 'Nonsens Talk', 'poor chat quality', 'bad quality chat', 'Nonsense Chat-Talk', 'Nonsens im Chat',
     'Muted 1 month ! Chat quality -> 📜Deutsche Chatregeln📜 https://example.test/rules'],
   wrong_language: ['Falsche Sprache', 'Wrong Language', 'wronglanguage', 'Wrong chat language', 'Fremdsprache'],
   scam_social: ['Scam', 'Scamming', 'Scam links', 'Social Spam', 'Spamming social media',
     'Telegram', 'Posting phone number', 'Telefonnummer', 'Phishing', 'Betrug'],
-  telegram_connect: ['Kontaktversuch', 'Kontaktaufnahme', 'sharing sozial plattform /personal contact',
+  telegram_connect: ['Kontaktversuch', 'Kontaktaufnahme', 'kontaktaufname', 'sharing sozial plattform /personal contact',
     'sharing socials/codes/wallet (normal use)', 'Drop-Code', 'Wallet teilen', 'Twitter', 'Instagram',
     'Telegram (connect)', 'Telegram nur zum Vernetzen'],
   selling_accounts: ['Account Trading', 'Account Selling', 'Selling accounts', 'Trading account',
     'Account-Verkauf', 'Acc Verkauf', 'Account transfer', 'Selling acccounts', 'Konto Verkauf'],
   racism_hate: ['Toxic', 'Toxische Verhalten', 'Toxisches Verhalten / Beleidigung', 'Beleidgungen',
     'Unangemessenes Verhalten', 'inappropriate behavior', 'Rassismus', 'rassistisch', 'Racism',
-    'racial slur', 'Hate', 'Hate speech', 'Hatespeech', 'Hassrede', 'Rightist extremist', 'Rechtsextremismus'],
+    'racial slur', 'Hate', 'Hate speech', 'Hatespeech', 'Hassrede', 'Rightist extremist', 'Rechtsextremismus', 'rechtsradikale Äußerungen', 'Verbotene Parole im Chat'],
+  inappropriate_talk: ['Inappropriate talk', 'drug talk', 'Drugtalk', 'Drogen Talk', 'Drogengespräche', 'Talking about illegal activities',
+    'Inappropriate jokes', 'Unangemessener Talk', 'Unpassende Witze', 'Unangemessene Themen im Chat'],
+  fake_trivia: ['Fake trivia', 'Fake Trivia im Chat', 'Falsche Trivia'],
+  account_sharing: ['Account sharing', 'Account-Daten Weitergabe', 'Sharing accounts', 'Account teilen'],
   chat_jumping: ['Chat Jumping', 'Chatjumping', 'Chat-Jumping'],
   suicidal_addiction: ['Suicidal', 'Addiction', 'Suizid', 'Spielsucht', 'Sucht', 'Selbstmord'],
   advertising_streamers: ['Streamer Gespräch/Diskussion', 'Streamer Talk', 'Advertising streamers', 'Streamer-Werbung'],
@@ -45,7 +50,7 @@ const aliases = {
 const nextAfterFirst = {
   begging: [1440, 2880], minor_spam_caps: [1440, 2880], low_quality: [1440, 60], wrong_language: [1440, 2880],
   scam_social: [1440, 259200], telegram_connect: [1440, 10080], selling_accounts: [43200, 129600],
-  racism_hate: [1440, 43200], chat_jumping: [1440, 10080], suicidal_addiction: [43200, 43200],
+  racism_hate: [1440, 43200], inappropriate_talk: [1440, 10080], fake_trivia: [60, 1440], account_sharing: [60, 240], chat_jumping: [1440, 10080], suicidal_addiction: [43200, 43200],
   advertising_streamers: [1440, 10080], politics_religion: [1440, 10080], other_casinos: [1440, 10080], chat_bot: [1440, 259200]
 };
 for (const [category, reasons] of Object.entries(aliases)) {
@@ -68,7 +73,7 @@ test('all bundled old blueprints have an explicit reviewed classification', () =
     [], ['telegram_connect'], ['begging'], ['begging'], ['begging'], ['begging'], ['begging'], ['begging'],
     ['advertising_streamers'], ['racism_hate'], ['low_quality'], ['racism_hate'], ['begging'], ['low_quality'],
     ['low_quality', 'minor_spam_caps'], ['racism_hate'], ['begging'], ['advertising_streamers'], ['telegram_connect'], ['begging'],
-    ['other_casinos'], ['wrong_language'], [], [], [], ['begging', 'chat_jumping'], ['begging', 'chat_jumping'],
+    ['other_casinos'], ['wrong_language'], [], [], ['account_sharing'], ['begging', 'chat_jumping'], ['begging', 'chat_jumping'],
     ['chat_jumping'], ['begging', 'chat_jumping'], ['chat_jumping', 'wrong_language'], ['begging'], ['begging'],
     ['begging', 'chat_jumping'], ['racism_hate'], ['low_quality', 'minor_spam_caps'], ['racism_hate'], ['selling_accounts'], ['begging'], ['telegram_connect']
   ];
@@ -118,6 +123,8 @@ test('historical next steps and repeat caps are correct across every policy ladd
     wrong_language: [10, 60, 240, 1440, 2880, 4320, 7200, 10080, 10080],
     scam_social: [1440, 259200, 0, 0], telegram_connect: [1440, 10080, 10080],
     selling_accounts: [43200, 129600, 259200, 0, 0], racism_hate: [1440, 43200, 129600, 259200, 0, 0],
+    inappropriate_talk: [1440, 10080, 20160, 43200, 43200], fake_trivia: [60, 1440, 10080, 10080],
+    account_sharing: [60, 240, 1440, 10080, 43200, 43200],
     chat_jumping: [1440, 10080, 43200, 43200], suicidal_addiction: [43200, 43200],
     advertising_streamers: [1440, 10080, 10080], politics_religion: [1440, 10080, 10080],
     other_casinos: [1440, 10080, 20160, 43200, 86400, 129600, 259200, 259200], chat_bot: [1440, 259200, 0, 0]
@@ -137,7 +144,7 @@ test('voluntary mutes are excluded; old rules with no known timer stay manual an
     assert.equal(P.classifyHistoricalReason(text).status, 'voluntary');
     assert.equal(P.countStrikesInCategory([mute(text, 0)], 'begging'), 0);
   }
-  for (const text of ['Cool-Down-Mute', 'Alt account detected', 'Posten von Fremdwetten', 'Handelversuch', 'Account-Daten Weitergabe', 'Nennen von Umfrageseite']) {
+  for (const text of ['Cool-Down-Mute', 'Alt account detected', 'Posten von Fremdwetten', 'Handelversuch', 'Nennen von Umfrageseite']) {
     assert.deepEqual(ids(text), [], text);
     assert.equal(P.classifyHistoricalReason(text).status, 'manual');
     assert.equal(P.getMuteSuggestion([mute(text, 1440)], ['begging']).unclassifiedCount, 1);

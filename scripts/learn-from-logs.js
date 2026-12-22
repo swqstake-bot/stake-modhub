@@ -16,7 +16,7 @@ const os = require('os');
 const { listChatLogFiles, loadMessagesFromFiles } = require('../lib/analyse/load-chat-logs');
 const liveFlag = require('../lib/analyse/live-flag');
 const { scoreLiveMessage } = liveFlag;
-const RAW_SIGNALS = ['isCapsShout', 'isWrongLanguage', 'mentionsOtherCasino', 'hasContactOrLink', 'isAccountTradeAd', 'isHelpCry'].filter((n) => typeof liveFlag[n] === 'function');
+const RAW_SIGNALS = ['isCapsShout', 'isWrongLanguage', 'mentionsOtherCasino', 'hasContactOrLink', 'isAccountTradeAd', 'isHelpCry', 'isDrugTalk', 'isIllegalTalk', 'isUserTrivia'].filter((n) => typeof liveFlag[n] === 'function');
 const { stripForDedupeKey, isCommunityShort } = require('../lib/analyse/dedupe');
 const dataFiles = require('../lib/data-files');
 require('../renderer/mod-policy'); // setzt global.StakeModPolicy (Mute-Timer 2026)

@@ -194,7 +194,9 @@
     'suggest-bettel': 'begging',
     'suggest-toxic': 'racism_hate',
     'suggest-werbung': 'selling_accounts',
-    'suggest-hilfe': 'suicidal_addiction'
+    'suggest-hilfe': 'suicidal_addiction',
+    'suggest-talk': 'inappropriate_talk',
+    'suggest-trivia': 'fake_trivia'
   };
   let recentFilter = 'all';
   let recentLog = [];

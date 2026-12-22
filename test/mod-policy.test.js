@@ -130,6 +130,8 @@ test('new categories follow the source timers, including permanent final steps',
   const expected = {
     scam_social: [1440, 259200, 0], telegram_connect: [1440, 10080],
     selling_accounts: [43200, 129600, 259200, 0], racism_hate: [1440, 43200, 129600, 259200, 0],
+    inappropriate_talk: [1440, 10080, 20160, 43200], fake_trivia: [60, 1440, 10080],
+    account_sharing: [60, 240, 1440, 10080, 43200],
     chat_jumping: [1440, 10080, 43200], suicidal_addiction: [43200],
     advertising_streamers: [1440, 10080], politics_religion: [1440, 10080],
     other_casinos: [1440, 10080, 20160, 43200, 86400, 129600, 259200], chat_bot: [1440, 259200, 0],
@@ -197,7 +199,7 @@ test('manual mute reason remains available when no violation was checked', () =>
 test('fake information uses its own history and the November source ladder', () => {
   const category = 'fake_information';
   assert.equal(P.VIOLATIONS.find(v => v.id === category).categoryId, category);
-  for (const reason of ['Sharing fake information', 'fake info', 'False information',
+  for (const reason of ['Sharing fake information', 'fake info', 'Fake News', 'fakenews', 'False information',
     'Misinformation', 'Falschinformationen', 'Verbreiten falscher Informationen']) {
     assert.deepEqual(ids(reason), [category], reason);
     for (const [previous, next] of [[60, 240], [240, 1440], [1440, 10080], [10080, 43200], [43200, 43200]]) {
@@ -215,4 +217,25 @@ test('fake information uses its own history and the November source ladder', () 
   assert.deepEqual(ids(chat), [category]);
   assert.deepEqual(ids('Falsche Sprache'), ['wrong_language']);
   assert.deepEqual(ids('Information zum Rain'), []);
+});
+
+test('Regeln aus dem Mute-Timer-Doc (Dez. 2026): Drogen/Illegales, Fake Trivia, Commenting Rains, Account Sharing', () => {
+  const first = (id) => P.getMuteSuggestion([], P.categoriesForViolations([id])).minutes;
+  assert.equal(first('inappropriate_talk'), 1440);
+  assert.equal(first('fake_trivia'), 60);
+  assert.equal(first('commenting_rains'), 10);
+  assert.equal(first('account_sharing'), 60);
+  assert.equal(P.getMuteSuggestion([mute('Drug talk', 1440)], ['inappropriate_talk']).minutes, 10080);
+  assert.equal(P.getMuteSuggestion([mute('Drogen Talk', 10080)], ['inappropriate_talk']).minutes, 20160);
+  assert.equal(P.getMuteSuggestion([mute('Commenting Rains', 10)], ['begging']).minutes, 60);
+  // Fake-Info und Account Sharing haben die gleichen Stufen, aber getrennte Historie
+  assert.equal(P.getMuteSuggestion([mute('Sharing fake information', 1440)], ['account_sharing']).minutes, 60);
+  // Verhalten bleibt Toxic, nur Themen/Witze sind die neue Regel
+  assert.deepEqual(ids('Unangemessenes Verhalten'), ['racism_hate']);
+  assert.deepEqual(Array.from(P.detectedReasonToViolations('verpasster Regen Kommentar')), ['missed_raintalk']);
+  for (const id of ['inappropriate_talk', 'fake_trivia', 'commenting_rains', 'account_sharing']) {
+    const cat = Array.from(P.categoriesForViolations([id]));
+    assert.deepEqual(ids(P.buildMuteMessage('', [id])), cat);
+    assert.deepEqual(ids(P.buildMuteChatText('Tester', [id], '', 'https://example.test/rules')), cat, id);
+  }
 });

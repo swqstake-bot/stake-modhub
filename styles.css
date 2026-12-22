@@ -1450,6 +1450,14 @@ body.site-eu .site-tab[data-site="eu"].active {
   color: #8ff0e2;
 }
 
+.index-item-flag-talk {
+  border-left: 3px solid #e58be0;
+}
+
+.index-item-flag-talk .index-item-flag {
+  color: #f3b3ef;
+}
+
 .index-item-flag-repeat .index-item-flag {
   color: #d4b8ff;
 }

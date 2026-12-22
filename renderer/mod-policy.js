@@ -7,7 +7,7 @@
   const STANDARD = [10, 60, 240, DAY, 2 * DAY, 3 * DAY, 5 * DAY, 7 * DAY];
   // Zero represents permanent. null represents a manual decision.
   const POLICY_CATEGORIES = {
-    begging: { id: 'begging', label: 'Passive Begging / Begging / Tag Spamming / Missed Raintalk', minutes: STANDARD, color: '#e06666' },
+    begging: { id: 'begging', label: 'Passive Begging / Begging / Tag Spamming / Commenting Rains / Missed Raintalk', minutes: STANDARD, color: '#e06666' },
     minor_spam_caps: { id: 'minor_spam_caps', label: 'Caps / Spam / Chat Abuse', minutes: STANDARD, color: '#6d9eeb' },
     low_quality: { id: 'low_quality', label: 'Low Quality Chat', minutes: STANDARD, color: '#93c47d' },
     wrong_language: { id: 'wrong_language', label: 'Wrong Language / Falsche Sprache', minutes: STANDARD },
@@ -15,13 +15,18 @@
     telegram_connect: { id: 'telegram_connect', label: 'Socials / Codes / Wallet teilen (normal)', minutes: [DAY, 7 * DAY] },
     selling_accounts: { id: 'selling_accounts', label: 'Account-Verkauf', minutes: [30 * DAY, 3 * MONTH, 6 * MONTH, 0] },
     racism_hate: { id: 'racism_hate', label: 'Rassismus / Hate Speech / Toxic', minutes: [DAY, 30 * DAY, 3 * MONTH, 6 * MONTH, 0] },
+    inappropriate_talk: { id: 'inappropriate_talk', label: 'Unangemessener Talk (Drogen / Illegales / unpassende Witze)', minutes: [DAY, 7 * DAY, 14 * DAY, 30 * DAY] },
+    fake_trivia: { id: 'fake_trivia', label: 'Fake Trivia', minutes: [60, DAY, 7 * DAY] },
     chat_jumping: { id: 'chat_jumping', label: 'Chat Jumping', minutes: [DAY, 7 * DAY, 30 * DAY] },
     suicidal_addiction: { id: 'suicidal_addiction', label: 'Suizid / Sucht', minutes: [30 * DAY] },
     advertising_streamers: { id: 'advertising_streamers', label: 'Streamer-Werbung', minutes: [DAY, 7 * DAY] },
     politics_religion: { id: 'politics_religion', label: 'Politik / Religion', minutes: [DAY, 7 * DAY] },
     other_casinos: { id: 'other_casinos', label: 'Andere Casinos erwähnen / bewerben', minutes: [DAY, 7 * DAY, 14 * DAY, MONTH, 2 * MONTH, 3 * MONTH, 6 * MONTH] },
     chat_bot: { id: 'chat_bot', label: 'Chat Bot (nur bei sicherem Nachweis)', minutes: [DAY, 6 * MONTH, 0] },
-    fake_information: { id: 'fake_information', label: 'Sharing fake information / Falschinformationen', minutes: [60, 240, DAY, 7 * DAY, MONTH] }
+    fake_information: { id: 'fake_information', label: 'Sharing fake information / Falschinformationen', minutes: [60, 240, DAY, 7 * DAY, MONTH] },
+    // Steht im Doc ohne eigene Zeiten eingerückt unter „Sharing fake information“ (andere Farbe):
+    // gleiche Stufen, aber eigene Historie, so wie Low Quality / Wrong Language unter Begging.
+    account_sharing: { id: 'account_sharing', label: 'Account Sharing / Account-Daten weitergeben', minutes: [60, 240, DAY, 7 * DAY, MONTH] }
   };
 
   // Violations remain separate checkboxes; categoryId controls shared history.
@@ -29,6 +34,7 @@
     { id: 'passive_begging', label: 'Passive Begging', categoryId: 'begging' },
     { id: 'begging', label: 'Begging', categoryId: 'begging' },
     { id: 'tag_spamming', label: 'Tag Spamming', categoryId: 'begging' },
+    { id: 'commenting_rains', label: 'Commenting Rains', categoryId: 'begging' },
     { id: 'missed_raintalk', label: 'Missed Raintalk', categoryId: 'begging' },
     { id: 'caps', label: 'Caps', categoryId: 'minor_spam_caps' },
     { id: 'spam', label: 'Spam', categoryId: 'minor_spam_caps' },
@@ -111,33 +117,40 @@
     const ids = new Set();
     const add = (id, test) => { if (test) ids.add(id); };
     const missedRain = /\bmi+s+ed\s*rain(?:\s*talk)?\b|verpass\w*\s*(?:regen|rain)/.test(t);
-    const passive = /passiv\w*\s*(?:begg|bettel|slotcall)|spenden\s*kommentar|commenting\s*tips|\bfragen\s*(?:nach|um)\s*(?:regen|rain|rh)\b|\basking\s+(?:for\s+)?(?:rain|rh)\b/.test(t) || (!missedRain && /\brain\s*talk\b/.test(t));
+    const passive = /passiv\w*\s*(?:beg+ing|begg|bettel|slotcall|call)|spenden\s*kommentar|commenting\s*tips|\bfragen\s*(?:nach|um)\s*(?:regen|rain|rh)\b|\basking\s+(?:for\s+)?(?:rain|rh)\b/.test(t) || (!missedRain && /\brain\s*talk\b/.test(t));
+    const rainComment = !missedRain && /\bcomment\w*\s*(?:(?:on|about|the)\s+)*(?:rains?(?:\s*bot)?|regen)\b|\bkommentier\w*\s*(?:(?:von|der|des|den|zum|zu)\s+)*(?:rains?|regens?)\b|\b(?:rains?(?:\s*bot)?|regens?)\s*(?:kommentar\w*|kommentier\w*|comment\w*)/.test(t);
     const tagPattern = /(?:tagg?|mention)\w*\s*spam\w*|spam\w*\s*(?:tagg?|mention)\w*|(?:nonsens(?:e)?|sinnlos\w*)\s*(?:tagg?|mention)\w*/;
     const tagSpam = tagPattern.test(t);
     const normalTelegram = /telegram\s*(?:\(\s*)?(?:connect|nur zum vernetzen|zum vernetzen)|(?:sharing|teilen|vernetzen|normal)[^/]*telegram/.test(t);
     const socialSpam = /scam|phish|fraud|betrug|phone\s*(?:number|nr)|telefon\s*(?:nummer|nr)|spam\w*[^/]*social|social[^/]*spam/.test(t) || (/telegram/.test(t) && !normalTelegram);
     add('passive_begging', passive);
-    add('begging', /begg|bettel|gebettel|\bloan\b|\bborrow\w*|\blend\w*|leihen/.test(t.replace(/passiv\w*\s*(begg\w*|bettel\w*)/g, '')));
+    add('begging', /begg|\bbeging\b|bettel|gebettel|\bloan\b|\bborrow\w*|\blend\w*|leihen/.test(t.replace(/passiv\w*\s*(beg+\w*|bettel\w*)/g, '')));
     add('tag_spamming', tagSpam);
     add('missed_raintalk', missedRain);
+    add('commenting_rains', rainComment);
     const spamText = t.replace(new RegExp(tagPattern.source, 'g'), '');
     add('caps', /\bcaps(?:lock)?\b|gross\s*schreibung/.test(t));
     add('spam', !socialSpam && /\bspam\w*|\bflood\w*/.test(spamText));
     add('chat_abuse', /chat\s*(?:abuse|missbrauch)/.test(t));
     // Includes real old notes: low Qualität, Low Qualli, Low Quallity, chat quality.
-    add('low_quality', /\b(?:low|poor|bad)\s*(?:chat\s*)?qual{1,2}(?:ity|itat|itaet|i)\b|schlechte\w*\s*chat\s*qualit(?:at|aet)|nonsens(?:e)?\s*(?:im\s*)?chat/.test(t) || /^(?:(?:muted|warnung|warning)(?:\s+\d+\s+\w+)?\s*!?\s*)?chat\s*(?:quality|qualitat|qualitaet)$/.test(t));
+    add('low_quality', /\b(?:low|poor|bad)\s*(?:chat\s*)?qual{1,2}(?:ity|itat|itaet|i|y)\b|\blq\s*chat\b|schlechte\w*\s*chat\s*qualit(?:at|aet)|nonsens(?:e)?\s*(?:im\s*)?chat|^(?:(?:muted?|warnung|warning)\W*)?nonsens(?:e)?(?:\s*talk)?\W*$/.test(t) || /^(?:(?:muted|warnung|warning)(?:\s+\d+\s+\w+)?\s*!?\s*)?chat\s*(?:quality|qualitat|qualitaet)$/.test(t));
     add('wrong_language', /wrong\s*(?:chat\s*)?lang|falsche?\s*sprache|fremdsprache/.test(t));
     add('scam_social', socialSpam);
-    add('telegram_connect', !socialSpam && (normalTelegram || /social|sozial|twitter|instagram|wallet|drop\s*code|sharing[^/]*codes|codes?\s*(?:teilen|sharing)|kontakt(?:versuch|aufnahme)|personal contact/.test(t)));
+    add('telegram_connect', !socialSpam && (normalTelegram || /social|sozial|twitter|instagram|wallet|drop\s*code|sharing[^/]*codes|codes?\s*(?:teilen|sharing)|kontakt(?:versuch|aufnahme|aufname)|personal contact/.test(t)));
     add('selling_accounts', /(?:sell\w*|trad(?:e|ing)|resell\w*|verkauf\w*)\s*(?:stake\s*)?(?:ac+ounts?|acc\b|kont[oe]n?)|(?:ac+ounts?|\bacc|kont[oe]n?)\s*(?:selling|sell|trading|trade|sale|verkauf\w*|handel\w*|transfer)/.test(t));
-    add('racism_hate', /raci(?:s|al)|rassis|\bhate\b|hatespeech|slur|\bhass\b|hassrede|toxic|toxisch|beleid\w*|insult|harass|unangemessen|inappropriate\s*behavio[u]?r|rightist extremist|rechtsextrem/.test(t));
+    // „Unangemessenes Verhalten“ bleibt Toxic; „unangemessene Themen/Witze“ und Drogen/Illegales sind die eigene Regel.
+    const talkPattern = /(?:inappropriate|unangemess\w*|unpassend\w*)\s*(?:chat\s*)?(?:talk\w*|jokes?|topics?|content|conversations?|gesprach\w*|gespraech\w*|them(?:a|en)|witz\w*|inhalt\w*)/;
+    add('inappropriate_talk', talkPattern.test(t) || /\bdrogen\w*|\bdrugs?\b|\bdrug\s*talk|\billegal\w*/.test(t));
+    add('fake_trivia', /\b(?:fake|false|falsche?\w*)\s*trivias?\b|\btrivia\s*fake\b/.test(t));
+    add('account_sharing', /\b(?:shar(?:e|ing)|teilen|weiterga\w*|weitergeb\w*)\s*(?:(?:of|von|des|the)\s+)?(?:stake\s*)?(?:ac+ounts?|acc|kont[oe]n?)\b|\b(?:ac+ounts?|acc|kont[oe]n?)\s*(?:daten\s*)?(?:shar(?:e|ing)|teilen|weiterga\w*|weitergeb\w*)/.test(t));
+    add('racism_hate', /raci(?:s|al)|rassis|\bhate\b|hatespeech|slur|\bhass\b|hassrede|toxic|toxisch|beleid\w*|insult|harass|unangemessen|inappropriate\s*behavio[u]?r|rightist extremist|rechtsextrem|rechtsradikal|verbotene\s*parole/.test(t.replace(new RegExp(talkPattern.source, 'g'), '')));
     add('chat_jumping', /chat\s*jump/.test(t));
     add('suicidal_addiction', /suicid|suizid|addict|\bsucht\b|spielsucht|selbstmord/.test(t));
     add('advertising_streamers', /streamer/.test(t));
     add('politics_religion', /politic|politik|politisch|religio/.test(t));
     add('other_casinos', /(?:other|another)\s*casinos?|ander(?:e|en|es|er)\s*casinos?|fremd\w*\s*casinos?/.test(t));
     add('chat_bot', /chat\s*bot|\bbot\s*(?:usage|using|nutzung)/.test(t));
-    add('fake_information', /\b(?:fake|false)\s*(?:info(?:rmation)?s?)\b|\b(?:misinformation|disinformation)\b|\bfalschinformationen?\b|\bfalsch\w*\s+informationen?\b/.test(t));
+    add('fake_information', /\b(?:fake|false)\s*(?:info(?:rmation)?s?|news)\b|\b(?:misinformation|disinformation)\b|\bfalschinformationen?\b|\bfalsch\w*\s+informationen?\b/.test(t));
     return [...ids];
   }
 
@@ -227,14 +240,16 @@
   function buildMuteChatText(username, violationIds, reason, rulesLink) {
     const chatLabels = {
       passive_begging: 'Passives Betteln im Chat', begging: 'Betteln im Chat',
-      tag_spamming: 'Tag-Spamming', missed_raintalk: 'Missed Raintalk', caps: 'Caps im Chat', spam: 'Spam im Chat',
+      tag_spamming: 'Tag-Spamming', commenting_rains: 'Kommentieren von Rains', missed_raintalk: 'Missed Raintalk', caps: 'Caps im Chat', spam: 'Spam im Chat',
       chat_abuse: 'Chat-Missbrauch', low_quality: 'Low Quality Chat-Talk/Spam',
       wrong_language: 'Falsche Sprache im Chat', scam_social: 'Scam-Links / Social-Spam / unerlaubte Kontaktdaten',
       telegram_connect: 'Teilen von Socials / Codes / Wallet', selling_accounts: 'Account-Verkauf',
       racism_hate: 'Rassismus / Hate Speech / toxisches Verhalten', chat_jumping: 'Chat Jumping',
+      inappropriate_talk: 'Unangemessene Themen (Drogen / Illegales / unpassende Witze)', fake_trivia: 'Fake Trivia',
       suicidal_addiction: 'Suizid- / Suchtthematik', advertising_streamers: 'Streamer-Werbung',
       politics_religion: 'Politik / Religion im Chat', other_casinos: 'Nennen oder Bewerben anderer Casinos',
-      chat_bot: 'Chat-Bot-Nutzung', fake_information: 'Verbreiten von Falschinformationen'
+      chat_bot: 'Chat-Bot-Nutzung', fake_information: 'Verbreiten von Falschinformationen',
+      account_sharing: 'Account Sharing / Weitergabe von Account-Daten'
     };
     const labels = VIOLATIONS.filter((v) => violationIds.includes(v.id) &&
       !(v.id === 'spam' && violationIds.includes('low_quality'))).map((v) => chatLabels[v.id] || v.label);

@@ -3043,7 +3043,9 @@ function formatIndexItemHtml(it, i, kindLabel = '', kind = '') {
                 ? 'index-item-flag-hilfe'
                 : flagKey === 'werbung'
                   ? 'index-item-flag-werbung'
-                  : '';
+                  : flagKey === 'talk'
+                    ? 'index-item-flag-talk'
+                    : '';
     const itemCls = [
       'index-item',
       modRainHit ? 'index-item-mod-rain' : '',
@@ -4905,6 +4907,7 @@ const AKTE_POLICY_PILLS = [
   { violation: 'spam', label: 'Spam / Caps' },
   { violation: 'low_quality', label: 'Low Quality' },
   { violation: 'racism_hate', label: 'Toxic / Hate' },
+  { violation: 'inappropriate_talk', label: 'Drogen / Illegales' },
   { violation: 'other_casinos', label: 'Andere Casinos' },
   { violation: 'wrong_language', label: 'Falsche Sprache' },
   { violation: 'chat_bot', label: 'Chat Bot' }
