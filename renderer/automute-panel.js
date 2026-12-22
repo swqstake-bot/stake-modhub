@@ -192,10 +192,11 @@
   const IGNORE_KEY = 'modhub.automuteSuggestIgnored';
   const SUGGEST_VIOLATION = {
     'suggest-bettel': 'begging',
-    'suggest-toxic': 'racism_hate',
+    'suggest-toxic': 'toxic',
     'suggest-werbung': 'selling_accounts',
-    'suggest-hilfe': 'suicidal_addiction',
-    'suggest-talk': 'inappropriate_talk',
+    'suggest-hilfe': 'suicidal',
+    'suggest-talk': 'drug_talk',
+    'suggest-illegal': 'illegal_talk',
     'suggest-trivia': 'fake_trivia'
   };
   let recentFilter = 'all';

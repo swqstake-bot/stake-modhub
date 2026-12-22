@@ -3226,9 +3226,9 @@ button:disabled {
 
 #policyViolations {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 12px;
-  max-height: 220px;
+  max-height: 280px;
   overflow-y: auto;
 }
 
@@ -3249,6 +3249,7 @@ button:disabled {
 #policySuggestion.policy-review-warning, .policy-history-review { color: #ffd27f; }
 .policy-history-review, .policy-history-note { display: block; margin-top: 4px; font-size: 10px; }
 .policy-history-note { color: #b1bad3; }
+@media (max-width: 640px) { #policyViolations { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { #policyViolations { grid-template-columns: 1fr; } }
 
 .stake-mod-panel {

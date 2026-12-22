@@ -211,7 +211,7 @@ test('fake information uses its own history and the November source ladder', () 
   assert.equal(P.getMuteSuggestion([mute('Sharing fake information', 240)], [category, 'chat_jumping']).minutes, 1440);
   const note = P.buildMuteMessage('', [category, 'chat_jumping']);
   assert.deepEqual(ids(note), ['chat_jumping', category]);
-  assert.match(note, /Sharing fake information/);
+  assert.match(note, /Fake-Info/);
   const chat = P.buildMuteChatText('Tester', [category], 'Private evidence', 'https://example.test/rules');
   assert.equal(chat, '@Tester Muted! Verbreiten von Falschinformationen -> 📜Deutsche Chatregeln📜 https://example.test/rules');
   assert.deepEqual(ids(chat), [category]);
@@ -238,4 +238,44 @@ test('Regeln aus dem Mute-Timer-Doc (Dez. 2026): Drogen/Illegales, Fake Trivia, 
     assert.deepEqual(ids(P.buildMuteMessage('', [id])), cat);
     assert.deepEqual(ids(P.buildMuteChatText('Tester', [id], '', 'https://example.test/rules')), cat, id);
   }
+});
+
+test('Sammel-Gründe sind einzelne Häkchen mit gemeinsamer Historie je Gruppe', () => {
+  const groups = { racism_hate: ['toxic', 'racism', 'hate_speech'], inappropriate_talk: ['drug_talk', 'illegal_talk', 'inappropriate_talk'],
+    politics_religion: ['politics', 'religion'], suicidal_addiction: ['suicidal', 'addiction'] };
+  for (const [category, members] of Object.entries(groups)) {
+    assert.deepEqual(Array.from(P.VIOLATIONS.filter(v => v.categoryId === category).map(v => v.id)), members);
+    assert.ok(P.POLICY_CATEGORIES[category].color, category);
+    for (const id of members) assert.deepEqual(Array.from(P.categoriesForViolations([id])), [category]);
+  }
+  assert.equal(P.buildMuteMessage('', ['caps', 'toxic']), 'Caps; Toxic');
+  assert.equal(P.getMuteSuggestion([mute('Toxic', 1440)], P.categoriesForViolations(['racism'])).minutes, 43200);
+  assert.equal(P.countStrikesInCategory([mute('Toxic; Rassismus', 1440)], 'racism_hate'), 1);
+  assert.deepEqual(Array.from(P.detectedReasonToViolations('Beleidigung')), ['toxic']);
+  assert.deepEqual(Array.from(P.detectedReasonToViolations('Rassismus')), ['racism']);
+});
+
+test('bis 0.4.115 gespeicherte Sammel-Gründe zählen weiter in ihrer Gruppe', () => {
+  for (const c of Object.values(P.POLICY_CATEGORIES)) {
+    assert.deepEqual(ids(`Notiz mit Scam und Toxic | ${c.label}`), [c.id], c.label);
+    assert.equal(P.getCategorySuggestion([mute(c.label, c.minutes[0])], c.id).strikes, 1, c.label);
+  }
+  assert.equal(P.buildMuteMessage('Notiz | Rassismus / Hate Speech / Toxic', ['caps']), 'Notiz | Caps');
+});
+
+test('Chat-Zeile beim Muten bleibt auch mit mehreren Gründen unter 160 Zeichen', () => {
+  const link = 'https://stakecommunity.com/topic/119796-📜deutsche-chatregeln📜/';
+  const name = 'EinSehrLangerName1234';
+  const all = Array.from(P.VIOLATIONS, v => v.id);
+  for (const a of all) for (const b of all) {
+    const text = P.buildMuteChatText(name, [a, b], '', link);
+    assert.ok(text.length <= 160, `${text.length}: ${text}`);
+    assert.ok(text.endsWith(link));
+    if (a !== b) assert.doesNotMatch(text, /u\. a\./, text);
+  }
+  const both = P.buildMuteChatText(name, ['caps', 'toxic'], '', link);
+  assert.match(both, /Caps/);
+  assert.match(both, /Toxi/);
+  assert.ok(P.buildMuteChatText(name, all, '', link).length <= 160);
+  assert.match(P.buildMuteChatText(name, all, '', link), /u\. a\./);
 });

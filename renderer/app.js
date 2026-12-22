@@ -4906,8 +4906,9 @@ const AKTE_POLICY_PILLS = [
   { violation: 'begging', label: 'Betteln' },
   { violation: 'spam', label: 'Spam / Caps' },
   { violation: 'low_quality', label: 'Low Quality' },
-  { violation: 'racism_hate', label: 'Toxic / Hate' },
-  { violation: 'inappropriate_talk', label: 'Drogen / Illegales' },
+  { violation: 'toxic', label: 'Toxic' },
+  { violation: 'racism', label: 'Rassismus' },
+  { violation: 'drug_talk', label: 'Drogen-Talk' },
   { violation: 'other_casinos', label: 'Andere Casinos' },
   { violation: 'wrong_language', label: 'Falsche Sprache' },
   { violation: 'chat_bot', label: 'Chat Bot' }
