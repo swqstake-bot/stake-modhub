@@ -177,3 +177,27 @@ test('Alle Wetten einer Nachricht werden sofort nachgeschlagen, jede nur einmal,
   assert.equal(again.duplicate, true);
   assert.equal(lookups.length, 3);
 });
+
+test('Casino-Lookup fragt keine von Stake entfernten Typen ab', async () => {
+  const g = new StakeGraphQL(() => ({}), () => '');
+  let sent = '';
+  g.query = async (query) => {
+    sent = query;
+    return {
+      bet: {
+        iid: 'house:546514844385',
+        game: { name: 'Japanese Baccarat' },
+        bet: { amount: 1, payout: 2, payoutMultiplier: 2, currency: 'usdt', user: { name: 'x', preferenceHideBets: false } }
+      }
+    };
+  };
+  const d = await g.getBetLookup('casino:546514844385');
+  // Ein unbekannter Typ lässt bei Stake die komplette Abfrage scheitern (EvolutionBet, Dezember 2026).
+  assert.doesNotMatch(sent, /EvolutionBet/);
+  // Evolution-Live-Spiele kommen seitdem als ThirdPartyBet.
+  assert.match(sent, /\.\.\. on ThirdPartyBet/);
+  const defined = [...sent.matchAll(/fragment (\w+) on/g)].map((m) => m[1]).sort();
+  const used = [...new Set([...sent.matchAll(/\.\.\.(\w+)/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(used, defined);
+  assert.equal(d.game, 'Japanese Baccarat');
+});
